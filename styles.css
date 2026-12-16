@@ -133,11 +133,18 @@ html[data-theme="dark"] .chip { background: #102540; border-color: #1565c0; colo
   font-size: 1.1rem; font-weight: 700; padding: 4px 10px;
 }
 
-.locbox {
+/* location box: text and clear button on one centred row */
+#locStatus {
+  display: flex; align-items: center; gap: 8px;
   border: 1px solid var(--line); border-radius: var(--radius);
   background: var(--field); padding: 12px; font-size: .95rem; color: var(--ink);
 }
-#btnRemovePoly { margin-top: 8px; }
+#locStatus .locmain { flex: 1; min-width: 0; }
+#locStatus .locclear {
+  flex: 0 0 auto; background: none; border: 1px solid var(--line);
+  border-radius: 8px; min-height: 36px; min-width: 44px;
+  font-weight: 700; color: var(--danger); font-size: 1rem;
+}
 
 #photoThumbs { margin-top: 8px; display: grid; gap: 10px; }
 .thumb { position: relative; }
@@ -189,14 +196,18 @@ html[data-theme="dark"] #btnFollowupFilter.on { background: #4a2c14; }
 .badge.wildflower { background: #e1bee7; color: #4a148c; }
 .badge.fungi { background: #d7ccc8; color: #4e342e; }
 .badge.follow { background: #ffe0b2; color: #bf360c; }
+.badge.flower { background: #f8bbd0; color: #880e4f; }
 .badge.removed { background: #c8e6c9; color: #1b5e20; }
 .badge.fire { background: #ffccbc; color: #bf360c; }
 .badge.loc { background: #e3f2fd; color: #0d47a1; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
-/* map controls — compact, header is hidden on the map tab */
-#btnBase { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 1000; }
+/* map controls — header is hidden on the map tab */
+#mapBtns {
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px;
+  z-index: 1000; display: flex; gap: 8px;
+}
 #btnLocate { position: absolute; right: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1000; }
 #mapNoLoc {
   position: absolute; left: 10px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1000;
@@ -204,7 +215,7 @@ html[data-theme="dark"] #btnFollowupFilter.on { background: #4a2c14; }
   box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
 #pickBar {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 8px; right: 8px;
+  position: absolute; top: calc(62px + env(safe-area-inset-top)); left: 8px; right: 8px;
   z-index: 1000; background: var(--card); border: 2px solid var(--green);
   border-radius: 10px; padding: 6px; font-weight: 600; font-size: .85rem;
 }
