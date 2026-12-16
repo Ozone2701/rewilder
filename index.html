@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e7d32">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="IN Logger">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Invasive and Natives Logger</title>
+<script>
+(function(){
+  var t = localStorage.getItem('farm-theme');
+  if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  document.documentElement.dataset.theme = t;
+})();
+</script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>🌾 Invasive and Natives Logger</h1>
+    <div id="storageNote">Records are saved on this device only</div>
+  </div>
+  <div class="hdr-right">
+    <div id="netBadge" class="net online">Online</div>
+    <button id="btnTheme" class="iconbtn" type="button" aria-label="Switch light/dark">🌙</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- Add / edit form -->
+  <section id="view-add" class="view">
+    <h2 id="formTitle">New work record</h2>
+    <form id="recordForm" novalidate>
+      <button id="btnRepeatLast" type="button" class="btn">♻️ Repeat last entry</button>
+      <p class="hint">Copies plant, method, size, quantity and flags from your previous record.
+      Fresh date/time and a new GPS position. Notes and photo are not copied.</p>
+
+      <label for="fPlant">Plant</label>
+      <input id="fPlant" list="plantList" placeholder="Start typing…" autocomplete="off">
+      <datalist id="plantList"></datalist>
+
+      <div id="kindChip" class="chip" hidden>
+        🌳 Native tree: <span id="kindChipName"></span>
+        <button id="kindChipClear" type="button" aria-label="Back to invasive plant">✕</button>
+      </div>
+
+      <details id="nativeSection" class="native">
+        <summary>🌳 Logging a native Irish tree? Tap here</summary>
+        <label for="fNative">Choose species</label>
+        <select id="fNative"></select>
+        <button id="btnUseNative" type="button" class="btn">Use this tree</button>
+        <p class="hint">Native records get blue markers on the map and appear in the
+        “🌳 Native” list filter.</p>
+      </details>
+
+      <label for="fDatetime">Date &amp; time</label>
+      <input id="fDatetime" type="datetime-local">
+
+      <label for="fMethod">Work method</label>
+      <select id="fMethod"></select>
+
+      <label>Size</label>
+      <div class="seg" id="segSize">
+        <button type="button" data-size="Small">Small</button>
+        <button type="button" data-size="Medium">Medium</button>
+        <button type="button" data-size="Large">Large</button>
+      </div>
+
+      <div class="row2">
+        <div>
+          <label for="fAmount">Area / quantity</label>
+          <input id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="optional">
+        </div>
+        <div>
+          <label for="fUnit">Unit</label>
+          <select id="fUnit"></select>
+        </div>
+      </div>
+
+      <label>Location</label>
+      <div id="locStatus" class="locbox"></div>
+      <div class="btnrow">
+        <button id="btnGPS" type="button" class="btn">📍 Use GPS</button>
+        <button id="btnPickMap" type="button" class="btn">🗺️ Pick on map</button>
+      </div>
+      <p class="hint">A location is required — tap 📍 Use GPS outdoors (allow when Safari asks),
+      or 🗺️ Pick on map when you’re at the computer.</p>
+
+      <label for="fNotes">Notes</label>
+      <textarea id="fNotes" placeholder="Optional — herbicide, weather, who helped…"></textarea>
+
+      <label for="fPhoto">Photo (optional)</label>
+      <label class="btn" for="fPhoto">📷 Take / choose photo</label>
+      <input id="fPhoto" type="file" accept="image/*" hidden>
+      <div id="photoPreview" hidden>
+        <img id="photoImg" alt="Photo preview">
+        <button id="photoRemove" type="button" class="btn small danger">Remove photo</button>
+      </div>
+
+      <div class="checkrow">
+        <label class="check"><input id="fFollowup" type="checkbox"> Follow-up needed</label>
+        <label class="check"><input id="fRemoved" type="checkbox"> Removed</label>
+        <label class="check"><input id="fFirewood" type="checkbox"> Fire-wood</label>
+      </div>
+
+      <button type="submit" class="btn primary">💾 Save record</button>
+      <button id="btnCancelEdit" type="button" class="btn" hidden>Cancel editing</button>
+    </form>
+  </section>
+
+  <!-- Records list -->
+  <section id="view-list" class="view">
+    <h2>Records</h2>
+    <div class="filters">
+      <input id="fSearch" type="search" placeholder="Search plant / notes">
+    </div>
+    <div class="filters">
+      <div class="seg" id="segKind">
+        <button type="button" data-kind="all" class="active">All</button>
+        <button type="button" data-kind="invasive">Invasive</button>
+        <button type="button" data-kind="native">🌳 Native</button>
+      </div>
+      <button id="btnFollowupFilter" type="button">Follow-up</button>
+    </div>
+    <div id="listCount"></div>
+    <div id="recordList"></div>
+  </section>
+
+  <!-- Map -->
+  <section id="view-map" class="view">
+    <div id="map" aria-label="Map of records (OpenStreetMap)"></div>
+    <div id="mapNoLoc" hidden></div>
+    <button id="btnLocate" class="btn small" type="button">📍</button>
+    <div id="pickBar" hidden>
+      <div>Tap the map to place the point. Drag the pin to adjust it.</div>
+      <div class="btnrow">
+        <button id="btnPickDone" type="button" class="btn primary">✓ Use this location</button>
+        <button id="btnPickCancel" type="button" class="btn">Cancel</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Export / backup -->
+  <section id="view-export" class="view">
+    <h2>Export, backup &amp; cloud</h2>
+    <p id="exportStats" class="hint"></p>
+
+    <button id="btnCloud" class="btn" type="button">☁️ Save backup to cloud (iCloud / Koofr / Drime)…</button>
+    <p class="hint">A full backup (JSON, includes photos) is handed to the share/save sheet —
+    choose <strong>iCloud Drive</strong>, <strong>Koofr</strong> or <strong>Drime</strong> as the destination.
+    iPhone/iPad: tap Share → Save to Files → pick the cloud. Windows: the save dialog opens —
+    navigate into your iCloud Drive / Koofr / Drime sync folder.</p>
+
+    <button id="btnGeoJSON" class="btn" type="button">⬇️ Export GeoJSON (for QGIS)</button>
+    <button id="btnCSV" class="btn" type="button">⬇️ Export CSV (spreadsheet)</button>
+
+    <label class="btn" for="importFile">♻️ Restore from backup file</label>
+    <input id="importFile" type="file" accept="application/json,.json" hidden>
+    <p class="hint">Restoring can read a backup file from any Files location, including
+    iCloud Drive, Koofr or Drime. GeoJSON/CSV include details but not photos.</p>
+    <p class="hint">QGIS: Layer → Add Layer → Add Vector Layer… and choose the .geojson file.</p>
+  </section>
+
+</main>
+
+<nav class="tabbar">
+  <button type="button" data-tab="add" class="active"><span class="ico">✏️</span>Add</button>
+  <button type="button" data-tab="list"><span class="ico">📋</span>List</button>
+  <button type="button" data-tab="map"><span class="ico">🗺️</span>Map</button>
+  <button type="button" data-tab="export"><span class="ico">📦</span>Export</button>
+</nav>
+
+<div id="viewModal" class="modal" hidden>
+  <div class="modal-card" id="modalBody"></div>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
