@@ -204,7 +204,7 @@ async function init() {
   for (const p of PLANT_SUGGESTIONS) $('plantList').append(new Option(p));
   for (const m of METHODS) $('fMethod').append(new Option(m, m));
   for (const u of UNITS) $('fUnit').append(new Option(u, u));
-  fillSpecies('native');
+  fillSpecies();
 
   /* theme */
   syncThemeIcon();
@@ -237,6 +237,11 @@ async function init() {
   $('kindChip').addEventListener('click', e => {
     if (e.target && e.target.id === 'kindChipClear') clearSpeciesKind();
   });
+  /* v9 fix: the clear button carries the class "locclear" (no id) —
+     match it with closest() so taps on it are always recognised */
+  $('locStatus').addEventListener('click', e => {
+    if (e.target && e.target.closest('.locclear')) clearDraftLocation();
+  });
   $('fAmount').addEventListener('input', () => { mapFilledAmount = false; });
   $('fUnit').addEventListener('change', recalcAmountForUnit);
   $('fPhoto').addEventListener('change', onPhotosPicked);
@@ -254,9 +259,6 @@ async function init() {
     b.addEventListener('click', () => setCountType(b.dataset.ctype)));
   document.querySelectorAll('#segDensity button').forEach(b =>
     b.addEventListener('click', () => setDensity(b.dataset.density)));
-  $('locStatus').addEventListener('click', e => {
-    if (e.target && e.target.id === 'btnClearLoc') clearDraftLocation();
-  });
 
   /* list wiring */
   $('fSearch').addEventListener('input', e => { fSearch = e.target.value.toLowerCase(); renderList(); });
@@ -525,9 +527,9 @@ function showLocStatus() {
     const len = pathLengthM(draftLine.map(p => ({ lat: p[0], lng: p[1] })));
     main = `📏 Hedge line · ${fmtLen(len)} · midpoint ${lat.toFixed(5)}, ${lon.toFixed(5)}`;
   } else if (lat == null) {
+    /* nothing to clear — no ✕ shown until a location exists */
     $('locStatus').innerHTML =
-      '<span class="locmain">No location yet — tap 📍 Use GPS or 🗺️ Pick / draw on map. Required before saving.</span>' +
-      '<button type="button" class="locclear" aria-label="Clear">✕</button>';
+      '<span class="locmain">No location yet — tap 📍 Use GPS or 🗺️ Pick / draw on map. Required before saving.</span>';
     return;
   } else {
     const c = lat.toFixed(6) + ', ' + lon.toFixed(6);
@@ -1198,7 +1200,7 @@ function featureProps(r) {
     id: r.id,
     kind: r.kind || 'invasive',
     plant: r.plant, datetime: r.datetime, method: r.method,
-    flowering: !!r.flowing,
+    flowering: !!r.flowering, // v9 fix: was mistyped "flowing" in v8
     size: r.size || '',
     amount: r.amount, unit: r.unit,
     area_m2: areaM2Of(r),
