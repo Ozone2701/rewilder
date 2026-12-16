@@ -1,6 +1,6 @@
 /* Caches the app shell so the app opens without internet.
    Map tiles are NOT cached — the map still needs internet. */
-const CACHE = 'farm-invasive-log-v4';
+const CACHE = 'farm-invasive-log-v5';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',

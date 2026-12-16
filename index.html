@@ -43,9 +43,14 @@
       <p class="hint">Copies plant, method, size, quantity and flags from your previous record.
       Fresh date and a new GPS position. Notes and photo are not copied.</p>
 
-      <label for="fPlant">Plant</label>
-      <input id="fPlant" list="plantList" placeholder="Start typing…" autocomplete="off">
-      <datalist id="plantList"></datalist>
+      <label for="fPlantSel">Plant</label>
+      <select id="fPlantSel"></select>
+
+      <div id="plantOtherWrap" hidden>
+        <label for="fPlantOther">Other species</label>
+        <input id="fPlantOther" list="plantList" placeholder="Start typing…" autocomplete="off">
+        <datalist id="plantList"></datalist>
+      </div>
 
       <div id="kindChip" class="chip" hidden>
         🌳 Native tree: <span id="kindChipName"></span>

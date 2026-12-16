@@ -9,12 +9,23 @@
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 }; // ← fallback view
 const MAP_LAST_ZOOM = 16;                                 // zoom when centering on last entry
 const DEFAULT_PLANT = 'Rhododendron';
-const PLANT_SUGGESTIONS = [
-  'Rhododendron', 'Himalayan cotoneaster', 'Cherry laurel', 'Giant hogweed',
-  'Himalayan balsam', 'Japanese knotweed', 'Gunnera', 'Montbretia',
-  'Snowberry', "Old man's beard", 'Sea buckthorn', 'Sycamore',
-  'Butterfly-bush', 'Winter heliotrope', 'American skunk cabbage'
+
+/* The four quick choices in the Plant dropdown, in order */
+const COMMON_PLANTS = [
+  'Rhododendron', 'Himalayan cotoneaster', 'Cherry laurel', 'Lesser knotweed'
 ];
+const PLANT_OTHER = '__other__'; // special dropdown value: reveal the type-your-own box
+
+/* Predictive suggestions for the "Other" box — most common Irish invasives */
+const PLANT_SUGGESTIONS = [
+  'Japanese knotweed', 'Giant knotweed', 'Bohemian knotweed', 'Giant hogweed',
+  'Himalayan balsam', 'Himalayan knotweed', 'Giant rhubarb (Gunnera)',
+  'Montbretia', 'American skunk cabbage', "Parrot's feather",
+  'New Zealand pigmyweed', 'Curly waterweed', "Nuttall's waterweed", 'Fanwort',
+  'Winter heliotrope', "Old man's beard", 'Butterfly-bush', 'Sea buckthorn',
+  'Snowberry', 'Sycamore', 'Cotoneaster (other)'
+];
+
 const METHODS = [
   'Stem injection (Saw)', 'Stem injection (drill)',
   'Stem injection (hatchet)', 'Hand-pulled'
@@ -109,6 +120,7 @@ let map = null, markerLayer = null, pickMarker = null, pickMode = false;
 
 /* ---------- Init ---------- */
 async function init() {
+  fillPlantSelect();
   for (const p of PLANT_SUGGESTIONS) $('plantList').append(new Option(p));
   for (const m of METHODS) $('fMethod').append(new Option(m, m));
   for (const u of UNITS) $('fUnit').append(new Option(u, u));
@@ -132,6 +144,7 @@ async function init() {
 
   /* form wiring */
   $('recordForm').addEventListener('submit', saveRecord);
+  $('fPlantSel').addEventListener('change', syncPlantOtherVisibility);
   $('fPhoto').addEventListener('change', onPhotoPicked);
   $('photoRemove').addEventListener('click', clearPhoto);
   $('btnGPS').addEventListener('click', useGPS);
@@ -243,6 +256,34 @@ function lastLocated() {
 }
 
 /* ---------- The form ---------- */
+function fillPlantSelect() {
+  const sel = $('fPlantSel');
+  sel.innerHTML = '';
+  for (const p of COMMON_PLANTS) sel.append(new Option(p, p));
+  sel.append(new Option('✏️ Other / type own…', PLANT_OTHER));
+}
+function syncPlantOtherVisibility() {
+  $('plantOtherWrap').hidden = ($('fPlantSel').value !== PLANT_OTHER);
+}
+/* current plant name from dropdown / other box */
+function currentPlant() {
+  return $('fPlantSel').value === PLANT_OTHER
+    ? $('fPlantOther').value.trim()
+    : $('fPlantSel').value;
+}
+/* restore dropdown state for a given plant name (edit / repeat) */
+function setPlant(name) {
+  if (COMMON_PLANTS.includes(name)) {
+    $('fPlantSel').value = name;
+    $('fPlantOther').value = '';
+    $('plantOtherWrap').hidden = true;
+  } else {
+    $('fPlantSel').value = PLANT_OTHER;
+    $('fPlantOther').value = name || '';
+    $('plantOtherWrap').hidden = false;
+  }
+}
+
 function setSize(s) {
   draftSize = s || '';
   document.querySelectorAll('#segSize button').forEach(x =>
@@ -260,8 +301,10 @@ function resetForm() {
   $('formTitle').textContent = 'New work record';
   $('recordForm').reset();
   $('fDatetime').value = todayForInput();
-  $('fPlant').value = DEFAULT_PLANT;
-  $('fPlant').disabled = false;
+  $('fPlantSel').hidden = false;
+  $('fPlantSel').value = DEFAULT_PLANT;
+  $('fPlantOther').value = '';
+  $('plantOtherWrap').hidden = true;
   $('kindChip').hidden = true;
   $('nativeSection').open = false;
   updateMethodVisibility();
@@ -275,8 +318,8 @@ function resetForm() {
 
 function setNativeKind(name) {
   formKind = 'native';
-  $('fPlant').value = name;
-  $('fPlant').disabled = true;
+  $('fPlantSel').hidden = true;
+  $('plantOtherWrap').hidden = true;
   $('kindChipName').textContent = name;
   $('kindChip').hidden = false;
   $('nativeSection').open = false;
@@ -284,9 +327,9 @@ function setNativeKind(name) {
 }
 function clearNativeKind() {
   formKind = 'invasive';
-  $('fPlant').disabled = false;
-  $('fPlant').value = '';
   $('kindChip').hidden = true;
+  $('fPlantSel').hidden = false;
+  syncPlantOtherVisibility();
   updateMethodVisibility();
 }
 
@@ -368,8 +411,8 @@ function repeatLast() {
     (b.datetime || '').localeCompare(a.datetime || ''))[0];
   if (!last) { toast('No previous record yet.'); return; }
   resetForm();
-  $('fPlant').value = last.plant;
   if (last.kind === 'native') setNativeKind(last.plant);
+  else setPlant(last.plant);
   $('fMethod').value = last.method || METHODS[0];
   setSize(last.size || '');
   $('fAmount').value = last.amount != null ? last.amount : '';
@@ -384,9 +427,12 @@ function repeatLast() {
 
 async function saveRecord(e) {
   e.preventDefault();
-  const plant = $('fPlant').value.trim();
+  const plant = currentPlant();
   const datetime = $('fDatetime').value;
-  if (!plant) { toast('Please enter the plant name.'); $('fPlant').focus(); return; }
+  if (!plant) {
+    toast('Please choose a plant, or type the species under “Other”.');
+    return;
+  }
   if (!datetime) { toast('Please set the date.'); return; }
   if (draftLoc.lat == null || draftLoc.lon == null) {
     toast('A location is required — tap 📍 Use GPS or 🗺️ Pick on map.');
@@ -532,8 +578,8 @@ function editRecord(id) {
   editingId = r.id;     // set AFTER resetForm so saving updates, not duplicates
   closeModal();
   $('formTitle').textContent = 'Edit record';
-  $('fPlant').value = r.plant;
   if (r.kind === 'native') setNativeKind(r.plant);
+  else setPlant(r.plant);
   /* old records may carry a time — a date input only accepts YYYY-MM-DD */
   $('fDatetime').value = (r.datetime || '').slice(0, 10);
   $('fMethod').value = r.method || METHODS[0];
