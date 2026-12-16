@@ -6,10 +6,10 @@
 <meta name="theme-color" content="#2e7d32">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="IN Logger">
+<meta name="apple-mobile-web-app-title" content="Rewilder">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
-<title>Invasive and Natives Logger</title>
+<title>Rewilder</title>
 <script>
 (function(){
   var t = localStorage.getItem('farm-theme');
@@ -24,7 +24,7 @@
 
 <header>
   <div>
-    <h1>🌾 Invasive and Natives Logger</h1>
+    <h1>🌿 Rewilder</h1>
     <div id="storageNote">Records are saved on this device only</div>
   </div>
   <div class="hdr-right">
@@ -37,11 +37,12 @@
 
   <!-- Add / edit form -->
   <section id="view-add" class="view">
-    <h2 id="formTitle">New work record</h2>
+    <h2 id="formTitle" hidden></h2>
     <form id="recordForm" novalidate>
       <button id="btnRepeatLast" type="button" class="btn">♻️ Repeat last entry</button>
-      <p class="hint">Copies plant, treatment, size, area, count, density and flags from
-      your previous record. Fresh date/time and a new GPS position. Notes and photos are not copied.</p>
+      <p class="hint">Copies plant, treatment, size, area, count, density, health and flags
+      from your previous record. Fresh date/time and a new GPS position.
+      Notes and photos are not copied.</p>
 
       <label for="fPlantSel">Invasive Plant</label>
       <select id="fPlantSel"></select>
@@ -100,6 +101,21 @@
           <button type="button" data-size="Small">Small</button>
           <button type="button" data-size="Medium">Medium</button>
           <button type="button" data-size="Large">Large</button>
+        </div>
+      </div>
+
+      <div id="healthWrap">
+        <label for="fHealth">Health</label>
+        <select id="fHealth">
+          <option value="">Not recorded</option>
+          <option>All leaves are dark and glossy</option>
+          <option>Evidence of dying leaves</option>
+          <option>Some leaves have brown patches</option>
+          <option>Other</option>
+        </select>
+        <div id="healthOtherWrap" hidden>
+          <label for="fHealthOther">Describe</label>
+          <input id="fHealthOther" placeholder="Describe the health issue…" autocomplete="off">
         </div>
       </div>
 
@@ -187,29 +203,30 @@
   <!-- Map -->
   <section id="view-map" class="view">
     <div id="map" aria-label="Map of records (OpenStreetMap / Esri imagery)"></div>
-    <div id="mapNoLoc" hidden></div>
-    <div id="mapBtns">
-      <button id="btnBase" class="btn small" type="button" aria-label="Toggle satellite view">🛰️</button>
-      <button id="btnPanel" class="btn small" type="button" aria-label="Show or hide draw menu">⌄</button>
+    <div id="mapTop">
+      <div id="mapTopBar">
+        <button id="btnBase" class="mbtn" type="button" aria-label="Toggle satellite view">🛰️</button>
+        <button id="btnPanel" class="mbtn" type="button" aria-label="Show or hide draw menu" hidden>⌄</button>
+      </div>
+      <div id="pickPanel" hidden>
+        <div class="seg" id="segPick">
+          <button type="button" data-mode="point" class="active">📍 Point</button>
+          <button type="button" data-mode="area">📐 Area</button>
+          <button type="button" data-mode="line">📏 Hedge</button>
+        </div>
+        <div id="pickHint">Tap the map to place the point.</div>
+        <div id="areaReadout" class="hint" hidden></div>
+        <div class="btnrow" id="areaTools" hidden>
+          <button id="btnUndoVertex" type="button" class="btn">↩️ Undo</button>
+          <button id="btnClearShape" type="button" class="btn">🗑️ Clear</button>
+        </div>
+        <div class="btnrow">
+          <button id="btnPickDone" type="button" class="btn primary">✓ Use this location</button>
+          <button id="btnPickCancel" type="button" class="btn">Cancel</button>
+        </div>
+      </div>
     </div>
     <button id="btnLocate" class="btn small" type="button">📍</button>
-    <div id="pickBar" hidden>
-      <div class="seg" id="segPick">
-        <button type="button" data-mode="point" class="active">📍 Point</button>
-        <button type="button" data-mode="area">📐 Area</button>
-        <button type="button" data-mode="line">📏 Hedge</button>
-      </div>
-      <div id="pickHint">Tap the map to place the point.</div>
-      <div id="areaReadout" class="hint" hidden></div>
-      <div class="btnrow" id="areaTools" hidden>
-        <button id="btnUndoVertex" type="button" class="btn">↩️ Undo</button>
-        <button id="btnClearShape" type="button" class="btn">🗑️ Clear</button>
-      </div>
-      <div class="btnrow">
-        <button id="btnPickDone" type="button" class="btn primary">✓ Use this location</button>
-        <button id="btnPickCancel" type="button" class="btn">Cancel</button>
-      </div>
-    </div>
   </section>
 
   <!-- Export / backup -->
@@ -217,20 +234,21 @@
     <h2>Export, backup &amp; cloud</h2>
     <p id="exportStats" class="hint"></p>
 
-    <button id="btnCloud" class="btn" type="button">☁️ Save backup to cloud (iCloud / Koofr / Drime)…</button>
-    <p class="hint">A full backup (JSON, includes photos) is handed to the share/save sheet —
-    choose <strong>iCloud Drive</strong>, <strong>Koofr</strong> or <strong>Drime</strong> as the destination.
-    iPhone/iPad: tap Share → Save to Files → pick the cloud. Windows: the save dialog opens —
-    navigate into your iCloud Drive / Koofr / Drime sync folder.</p>
+    <button id="btnCloud" class="btn" type="button">☁️ Save to device / cloud</button>
+    <p class="hint">A full backup (JSON, includes photos) is opened in the share/save sheet —
+    choose a destination folder, including any folder inside your cloud storage.
+    iPhone/iPad: tap Share → Save to Files → pick a cloud folder.
+    Windows: navigate into your cloud sync folder in the save dialog.</p>
 
     <button id="btnGeoJSON" class="btn" type="button">⬇️ Export GeoJSON (for QGIS)</button>
     <button id="btnCSV" class="btn" type="button">⬇️ Export CSV (spreadsheet)</button>
 
     <label class="btn" for="importFile">♻️ Restore from backup file</label>
     <input id="importFile" type="file" accept="application/json,.json" hidden>
-    <p class="hint">GPS entries export as Points, drawn areas as Polygons, hedge lines as
-    LineStrings — QGIS may open them as separate layers, which is normal. GeoJSON/CSV include
-    details but not photos; the JSON backup includes photos.</p>
+    <p class="hint">Restoring can read a backup file from any Files location, including
+    cloud folders. GPS entries export as Points, drawn areas as Polygons, hedge lines as
+    LineStrings — QGIS may open them as separate layers, which is normal.
+    GeoJSON/CSV include details but not photos; the JSON backup includes photos.</p>
     <p class="hint">QGIS: Layer → Add Layer → Add Vector Layer… and choose the .geojson file.</p>
   </section>
 

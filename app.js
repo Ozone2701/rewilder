@@ -1,7 +1,7 @@
 /* =====================================================================
-   Invasive and Natives Logger — app.js
+   Rewilder — app.js
    Data is stored on this device (IndexedDB). No accounts; backups are
-   handed to iCloud / Koofr / Drime via the device share/save sheet.
+   handed to the device share/save sheet for device or cloud folders.
    ===================================================================== */
 'use strict';
 
@@ -13,11 +13,12 @@ const MAP_NATIVE_ZOOM = 19;    // imagery's natural maximum
 const DEFAULT_PLANT = 'Rhododendron ponticum';
 
 const COMMON_PLANTS = [ // quick choices in the Invasive Plant dropdown, in order
-  'Rhododendron ponticum', 'Himalayan cotoneaster', 'Cherry laurel', 'Lesser knotweed'
+  'Rhododendron ponticum', 'Himalayan cotoneaster', 'Cherry laurel',
+  'Lesser knotweed', 'Japanese knotweed'
 ];
 const PLANT_OTHER = '__other__';
 const PLANT_SUGGESTIONS = [ // predictive list for "Other" — common Irish invasives
-  'Japanese knotweed', 'Giant knotweed', 'Bohemian knotweed', 'Giant hogweed',
+  'Giant knotweed', 'Bohemian knotweed', 'Giant hogweed',
   'Himalayan balsam', 'Himalayan knotweed', 'Giant rhubarb (Gunnera)',
   'Montbretia', 'American skunk cabbage', "Parrot's feather",
   'New Zealand pigmyweed', 'Curly waterweed', "Nuttall's waterweed", 'Fanwort',
@@ -187,7 +188,7 @@ let photos = [];                       // data URLs, max MAX_PHOTOS
 let draftLoc = { lat: null, lon: null, acc: null, src: 'none' };
 let draftPoly = null;                  // [[lat,lng],...] drawn area
 let draftLine = null;                  // [[lat,lng],...] hedge line
-let drawn = null;                      // { type:'area', m2 } | { type:'line', meters } — raw map measurement
+let drawn = null;                      // { type:'area', m2 } | { type:'line', meters }
 let mapFilledAmount = false;           // true while Area/Length holds a map-calculated value
 let draftSize = '', draftDensity = '', draftCountType = 'approx';
 let draftSpeciesName = '';             // species name for non-invasive kinds
@@ -196,7 +197,6 @@ let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let pickMode = null;                   // null | 'point' | 'area' | 'line'
 let pickMarker = null, vertexMarkers = [], pickPoly = null;
-let panelHiddenByUser = false;
 
 /* ---------- Init ---------- */
 async function init() {
@@ -237,13 +237,12 @@ async function init() {
   $('kindChip').addEventListener('click', e => {
     if (e.target && e.target.id === 'kindChipClear') clearSpeciesKind();
   });
-  /* v9 fix: the clear button carries the class "locclear" (no id) —
-     match it with closest() so taps on it are always recognised */
   $('locStatus').addEventListener('click', e => {
     if (e.target && e.target.closest('.locclear')) clearDraftLocation();
   });
   $('fAmount').addEventListener('input', () => { mapFilledAmount = false; });
   $('fUnit').addEventListener('change', recalcAmountForUnit);
+  $('fHealth').addEventListener('change', updateHealthOther);
   $('fPhoto').addEventListener('change', onPhotosPicked);
   $('photoThumbs').addEventListener('click', e => {
     const b = e.target.closest('button[data-i]');
@@ -438,6 +437,7 @@ function setSpeciesKind(kind, name) {
   $('nativeSection').open = false;
   updateMethodVisibility();
   updateFloweringVisibility();
+  updateHealthVisibility();
   updateSizeVisibility();
   updatePhotoHint();
 }
@@ -450,14 +450,29 @@ function clearSpeciesKind() {
   syncPlantOtherVisibility();
   updateMethodVisibility();
   updateFloweringVisibility();
+  updateHealthVisibility();
   updateSizeVisibility();
   updatePhotoHint();
 }
 function updateMethodVisibility() {
   $('methodWrap').hidden = (formKind !== 'invasive');
 }
+/* flowering: everything except fungi */
 function updateFloweringVisibility() {
-  $('floweringWrap').hidden = (formKind !== 'invasive');
+  $('floweringWrap').hidden = (formKind === 'fungi');
+}
+/* health: same visibility as flowering (leaf-based options) */
+function updateHealthVisibility() {
+  $('healthWrap').hidden = (formKind === 'fungi');
+  if (formKind === 'fungi') {
+    $('fHealth').value = '';
+    updateHealthOther();
+  }
+}
+function updateHealthOther() {
+  const isOther = ($('fHealth').value === 'Other');
+  $('healthOtherWrap').hidden = !isOther;
+  if (!isOther) $('fHealthOther').value = '';
 }
 function updatePhotoHint() {
   $('photoHint').hidden = (formKind !== 'fungi');
@@ -627,8 +642,12 @@ function repeatLast() {
   if (last.kind && last.kind !== 'invasive') setSpeciesKind(last.kind, last.plant);
   else setPlant(last.plant);
   $('fMethod').value = last.method || METHODS[0];
+  if ((last.kind || 'invasive') !== 'fungi') {
+    $('fFlowering').checked = !!last.flowering;
+    $('fHealth').value = last.health || '';
+    updateHealthOther();
+  }
   setSize(last.size || '');
-  if ((last.kind || 'invasive') === 'invasive') $('fFlowering').checked = !!last.flowering;
   $('fAmount').value = last.amount != null ? last.amount : '';
   $('fUnit').value = last.unit || UNITS[0];
   $('fCount').value = last.count != null ? last.count : '';
@@ -678,12 +697,16 @@ async function saveRecord(e) {
     const c = centroidOf(draftLine);
     lat = c.lat; lon = c.lng; locSrc = 'line';
   }
+  const healthVal = $('fHealth').value;
   const rec = {
     id: editingId || uid(),
     kind: formKind,
     plant, datetime,
     method: formKind === 'invasive' ? $('fMethod').value : '',
-    flowering: formKind === 'invasive' ? $('fFlowering').checked : false,
+    flowering: (formKind !== 'fungi') ? $('fFlowering').checked : false,
+    health: (formKind !== 'fungi' && healthVal) ? healthVal : '',
+    health_other: (formKind !== 'fungi' && healthVal === 'Other')
+      ? $('fHealthOther').value.trim() : '',
     size: sizeVisibleNow() ? draftSize : (existing ? (existing.size || '') : ''),
     amount: amountTxt ? Number(amountTxt) : null,
     unit: amountTxt ? $('fUnit').value : '',
@@ -720,7 +743,8 @@ function resetForm() {
   photos = [];
   formKind = 'invasive';
   draftSpeciesName = '';
-  $('formTitle').textContent = 'New work record';
+  $('formTitle').hidden = true;   // no heading for new records
+  $('formTitle').textContent = '';
   $('recordForm').reset();
   $('fDatetime').value = nowForInput();
   $('fPlantSel').hidden = false;
@@ -734,6 +758,7 @@ function resetForm() {
   updateCategoryUI();
   updateMethodVisibility();
   updateFloweringVisibility();
+  updateHealthVisibility();
   updateSizeVisibility();
   updatePhotoHint();
   renderThumbs();
@@ -770,7 +795,7 @@ function kindBadge(r) {
   return `<span class="badge ${k}">${m.emoji} ${m.label}</span>`;
 }
 function floweringBadge(r) {
-  return (r.flowering && (r.kind || 'invasive') === 'invasive')
+  return (r.flowering && (r.kind || 'invasive') !== 'fungi')
     ? '<span class="badge flower">🌸</span>' : '';
 }
 function flagBadges(r) {
@@ -842,6 +867,12 @@ function flagText(r) {
   if (r.firewood) f.push('Fire-wood');
   return f.length ? esc(f.join(', ')) : '—';
 }
+function healthText(r) {
+  if (!r.health) return '—';
+  return r.health === 'Other' && r.healthOther
+    ? esc(`Other — ${r.healthOther}`)
+    : esc(r.health);
+}
 function viewRecord(id) {
   const r = records.find(x => x.id === id);
   if (!r) return;
@@ -859,7 +890,8 @@ function viewRecord(id) {
       <tr><th>Type</th><td>${CAT_META[kind].emoji} ${CAT_META[kind].label}</td></tr>
       <tr><th>Date &amp; time</th><td>${esc(fmtDT(r.datetime))}</td></tr>
       <tr><th>Treatment</th><td>${esc(r.method || '—')}</td></tr>
-      ${kind === 'invasive' ? `<tr><th>Flowering</th><td>${r.flowering ? '🌸 Yes' : '—'}</td></tr>` : ''}
+      ${kind !== 'fungi' ? `<tr><th>Flowering</th><td>${r.flowering ? '🌸 Yes' : '—'}</td></tr>
+      <tr><th>Health</th><td>${healthText(r)}</td></tr>` : ''}
       <tr><th>Size</th><td>${r.size ? esc(r.size) : '—'}</td></tr>
       <tr><th>Area / Length</th><td>${r.amount != null ? esc(`${r.amount} ${r.unit}`) : '—'}</td></tr>
       <tr><th>Plant count</th><td>${r.count != null ? esc(`${r.count_type === 'exact' ? 'Exactly ' : 'Approx. '}${r.count}`) : '—'}</td></tr>
@@ -884,7 +916,8 @@ function editRecord(id) {
   resetForm();          // clears everything (it nulls editingId)
   editingId = r.id;     // set AFTER resetForm so saving updates, not duplicates
   closeModal();
-  $('formTitle').textContent = 'Edit record';
+  $('formTitle').textContent = '✏️ Editing record';
+  $('formTitle').hidden = false;
   const kind = r.kind || 'invasive';
   if (kind !== 'invasive') setSpeciesKind(kind, r.plant);
   else setPlant(r.plant);
@@ -896,7 +929,12 @@ function editRecord(id) {
   }
   $('fDatetime').value = dtv.slice(0, 16);
   $('fMethod').value = r.method || METHODS[0];
-  $('fFlowering').checked = !!r.flowering;
+  if (kind !== 'fungi') {
+    $('fFlowering').checked = !!r.flowering;
+    $('fHealth').value = r.health || '';
+    updateHealthOther();
+    if (r.health === 'Other' && r.healthOther) $('fHealthOther').value = r.healthOther;
+  }
   setSize(r.size || '');
   $('fAmount').value = r.amount != null ? r.amount : '';
   $('fUnit').value = r.unit || UNITS[0];
@@ -933,7 +971,9 @@ async function deleteRecord(id) {
 /* ---------- Map: basemaps, markers, point/area/line picking ---------- */
 function ensureMap() {
   if (map) return;
-  map = L.map('map').setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], MAP_DEFAULT.zoom);
+  map = L.map('map', { zoomControl: false })
+    .setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], MAP_DEFAULT.zoom);
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);
   osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -1000,15 +1040,11 @@ function renderMapMarkers() {
       }).addTo(markerLayer).bindPopup(popupHTML(r), pop);
     }
   }
-  const n = records.length - withLoc.length;
-  const el = $('mapNoLoc');
-  el.textContent = n ? `${n} old record(s) have no location yet` : '';
-  el.hidden = !n;
 }
 function popupHTML(r) {
   const kind = r.kind || 'invasive';
   return `<div class="popup">
-    <strong>${CAT_META[kind].emoji} ${esc(r.plant)}</strong>${r.flowering && kind === 'invasive' ? ' 🌸' : ''}<br>
+    <strong>${CAT_META[kind].emoji} ${esc(r.plant)}</strong>${r.flowering && kind !== 'fungi' ? ' 🌸' : ''}<br>
     ${esc(fmtDT(r.datetime))}<br>
     ${esc(r.method || '')}${r.size ? ' · ' + esc(r.size) : ''}${countText(r)}${r.amount != null && r.unit ? ' · ' + esc(`${r.amount} ${r.unit}`) : ''}<br>
     ${r.notes ? esc(r.notes) + '<br>' : ''}
@@ -1017,12 +1053,12 @@ function popupHTML(r) {
   </div>`;
 }
 
-/* picking / drawing */
+/* picking / drawing — panel lives in #mapTop, flush with the screen top */
 function pickOnMap() {
   showTab('map');
-  panelHiddenByUser = false;
+  $('btnPanel').hidden = false;
   $('btnPanel').textContent = '⌄';
-  $('pickBar').hidden = false;
+  $('pickPanel').hidden = false;
   clearTempPick();
   if (draftPoly && draftPoly.length >= 3) {
     setPickMode('area');
@@ -1041,13 +1077,10 @@ function pickOnMap() {
   }
 }
 function togglePickPanel() {
-  if (!pickMode) {
-    toast('Start a point, area or hedge line from the Add tab first.');
-    return;
-  }
-  panelHiddenByUser = !panelHiddenByUser;
-  $('pickBar').hidden = panelHiddenByUser;
-  $('btnPanel').textContent = panelHiddenByUser ? '▴' : '⌄';
+  if (!pickMode) return;
+  const show = $('pickPanel').hidden;
+  $('pickPanel').hidden = !show;
+  $('btnPanel').textContent = show ? '⌄' : '▴';
 }
 function setPickMode(m) {
   pickMode = m;
@@ -1159,16 +1192,14 @@ function confirmPick() {
   }
   clearTempPick();
   pickMode = null;
-  panelHiddenByUser = false;
-  $('btnPanel').textContent = '⌄';
-  $('pickBar').hidden = true;
+  $('btnPanel').hidden = true;
+  $('pickPanel').hidden = true;
   showTab('add');
 }
 function cancelPick() {
   pickMode = null;
-  panelHiddenByUser = false;
-  $('btnPanel').textContent = '⌄';
-  $('pickBar').hidden = true;
+  $('btnPanel').hidden = true;
+  $('pickPanel').hidden = true;
   clearTempPick();
 }
 function locateOnMap() {
@@ -1200,7 +1231,9 @@ function featureProps(r) {
     id: r.id,
     kind: r.kind || 'invasive',
     plant: r.plant, datetime: r.datetime, method: r.method,
-    flowering: !!r.flowering, // v9 fix: was mistyped "flowing" in v8
+    flowering: !!r.flowering,
+    health: r.health || '',
+    health_other: r.healthOther || r.health_other || '',
     size: r.size || '',
     amount: r.amount, unit: r.unit,
     area_m2: areaM2Of(r),
@@ -1220,7 +1253,7 @@ function featureProps(r) {
 function buildGeoJSON() {
   return {
     type: 'FeatureCollection',
-    name: 'invasive_natives_work',
+    name: 'rewilder_work',
     features: recordsWithCoords().map(r => {
       if (r.poly && r.poly.length >= 3) {
         const ring = r.poly.map(p => [p[1], p[0]]);
@@ -1249,7 +1282,7 @@ function buildGeoJSON() {
 function exportGeoJSON() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
   const skipped = records.length - recordsWithCoords().length;
-  download(`invasive-natives-${fileStamp()}.geojson`,
+  download(`rewilder-${fileStamp()}.geojson`,
     JSON.stringify(buildGeoJSON(), null, 2), 'application/geo+json');
   toast(`GeoJSON exported${skipped ? ` — ${skipped} record(s) without location were skipped` : ''}.`);
 }
@@ -1257,7 +1290,8 @@ function exportGeoJSON() {
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 function exportCSV() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
-  const head = ['id', 'kind', 'plant', 'datetime', 'method', 'flowering', 'size',
+  const head = ['id', 'kind', 'plant', 'datetime', 'method', 'flowering',
+    'health', 'health_other', 'size',
     'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
     'latitude', 'longitude', 'accuracy_m', 'location_source',
     'has_poly', 'has_line',
@@ -1265,7 +1299,8 @@ function exportCSV() {
     'created_at', 'updated_at'];
   const rows = records.map(r => [
     r.id, r.kind || 'invasive', r.plant, r.datetime, r.method,
-    r.flowering ? 'yes' : 'no', r.size || '',
+    r.flowering ? 'yes' : 'no',
+    r.health || '', (r.healthOther || r.health_other || ''), r.size || '',
     r.amount, r.unit, areaM2Of(r) ?? '', lengthMOf(r) ?? '',
     r.count ?? '', r.count_type || '', r.density || '',
     r.lat ?? '', r.lon ?? '', r.acc ?? '', r.locSrc ?? '',
@@ -1275,26 +1310,26 @@ function exportCSV() {
     (r.photos || (r.photo ? [r.photo] : [])).length,
     r.notes, r.createdAt, r.updatedAt
   ].map(csvCell).join(','));
-  download(`invasive-natives-${fileStamp()}.csv`,
+  download(`rewilder-${fileStamp()}.csv`,
     '\uFEFF' + [head.map(csvCell).join(','), ...rows].join('\r\n'), 'text/csv');
   toast('CSV exported.');
 }
 
 function backupText() {
   return JSON.stringify({
-    app: 'invasive-natives-logger', exported_at: new Date().toISOString(), records
+    app: 'rewilder', exported_at: new Date().toISOString(), records
   });
 }
 async function saveToCloud() {
   if (!records.length) { toast('Nothing to back up yet.'); return; }
-  const name = `invasive-natives-backup-${fileStamp()}.json`;
+  const name = `rewilder-backup-${fileStamp()}.json`;
   const text = backupText();
   if (navigator.canShare && navigator.share) {
     try {
       const file = new File([text], name, { type: 'application/json' });
       if (navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'Invasive and Natives Logger backup' });
-        toast('Backup handed to the share sheet — choose iCloud Drive, Koofr or Drime.');
+        await navigator.share({ files: [file], title: 'Rewilder backup' });
+        toast('Backup handed to the share sheet — choose your destination.');
         return;
       }
     } catch (err) {
@@ -1303,7 +1338,7 @@ async function saveToCloud() {
     }
   }
   download(name, text, 'application/json');
-  toast('Backup saved — place it in your iCloud / Koofr / Drime folder to sync.');
+  toast('Backup saved — move it into your cloud folder to sync.');
 }
 
 async function importBackup(e) {

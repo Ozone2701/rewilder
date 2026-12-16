@@ -52,6 +52,7 @@ main { flex: 1; position: relative; overflow: hidden; }
 #view-map { padding: 0; overflow: hidden; }
 #map { width: 100%; height: 100%; }
 .leaflet-container { background: #dfe8df; }
+.leaflet-control-zoom { margin-bottom: calc(14px + env(safe-area-inset-bottom)) !important; }
 
 .tabbar {
   display: flex; background: var(--card); border-top: 1px solid var(--line);
@@ -203,32 +204,43 @@ html[data-theme="dark"] #btnFollowupFilter.on { background: #4a2c14; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
-/* map controls — header is hidden on the map tab */
-#mapBtns {
-  position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px;
-  z-index: 1000; display: flex; gap: 8px;
+/* map top: one flush element — bar (satellite + minimise) with the
+   draw panel below it when expanded */
+#mapTop {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 1000;
+  pointer-events: none; /* taps pass through gaps to the map */
 }
-#btnLocate { position: absolute; right: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1000; }
-#mapNoLoc {
-  position: absolute; left: 10px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1000;
-  background: var(--card); border-radius: 999px; padding: 4px 10px; font-size: .75rem;
+#mapTopBar {
+  display: flex; justify-content: flex-end; gap: 8px;
+  padding: calc(6px + env(safe-area-inset-top)) 10px 6px;
+  pointer-events: auto;
+}
+.mbtn {
+  min-height: 42px; min-width: 52px; padding: 6px 10px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--ink);
+  font-size: 1.1rem; font-weight: 700;
   box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
-#pickBar {
-  position: absolute; top: calc(62px + env(safe-area-inset-top)); left: 8px; right: 8px;
-  z-index: 1000; background: var(--card); border: 2px solid var(--green);
+#pickPanel {
+  margin: 0 8px; pointer-events: auto;
+  background: var(--card); border: 2px solid var(--green);
   border-radius: 10px; padding: 6px; font-weight: 600; font-size: .85rem;
 }
-#pickBar .seg { margin: 0 0 4px; }
-#pickBar .seg button { min-height: 40px; font-size: .88rem; }
-#pickBar .btn { min-height: 42px; padding: 8px; font-size: .92rem; margin-top: 6px; }
-#pickBar .btnrow { gap: 8px; }
+#pickPanel .seg { margin: 0 0 4px; }
+#pickPanel .seg button { min-height: 40px; font-size: .88rem; }
+#pickPanel .btn { min-height: 42px; padding: 8px; font-size: .92rem; margin-top: 6px; }
+#pickPanel .btnrow { gap: 8px; }
 #pickHint { font-weight: 400; font-size: .75rem; color: var(--sub); margin-top: 2px; }
 #areaReadout { font-weight: 700; font-size: .8rem; color: var(--ink); margin: 2px 0 0; }
 #areaTools { margin-top: 2px; }
 .vtx {
   width: 18px; height: 18px; border-radius: 50%;
   background: #1565c0; border: 2px solid #fff; box-shadow: 0 0 3px rgba(0,0,0,.5);
+}
+#btnLocate {
+  position: absolute; right: 12px;
+  bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1000;
 }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--ink); }
 .leaflet-popup-content button {
