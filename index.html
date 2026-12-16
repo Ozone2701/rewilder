@@ -40,8 +40,8 @@
     <h2 id="formTitle">New work record</h2>
     <form id="recordForm" novalidate>
       <button id="btnRepeatLast" type="button" class="btn">♻️ Repeat last entry</button>
-      <p class="hint">Copies plant, method, size, quantity and flags from your previous record.
-      Fresh date and a new GPS position. Notes and photo are not copied.</p>
+      <p class="hint">Copies plant, treatment, size, quantity, count, density and flags from
+      your previous record. Fresh date and a new GPS position. Notes and photos are not copied.</p>
 
       <label for="fPlantSel">Plant</label>
       <select id="fPlantSel"></select>
@@ -52,25 +52,41 @@
         <datalist id="plantList"></datalist>
       </div>
 
-      <div id="kindChip" class="chip" hidden>
-        🌳 Native tree: <span id="kindChipName"></span>
-        <button id="kindChipClear" type="button" aria-label="Back to invasive plant">✕</button>
-      </div>
+      <div id="kindChip" class="chip" hidden></div>
 
       <details id="nativeSection" class="native">
-        <summary>🌳 Logging a native Irish tree? Tap here</summary>
-        <label for="fNative">Choose species</label>
-        <select id="fNative"></select>
-        <button id="btnUseNative" type="button" class="btn">Use this tree</button>
-        <p class="hint">Native records get blue markers on the map and appear in the
-        “🌳 Native” list filter.</p>
+        <summary>Add a tree, plant or fungi — Tap here</summary>
+        <label for="fCategory">Category</label>
+        <select id="fCategory">
+          <option value="native">🌳 Native tree</option>
+          <option value="nonnative">🌲 Non-native tree</option>
+          <option value="wildflower">🌸 Wildflower</option>
+          <option value="fungi">🍄 Fungi</option>
+        </select>
+
+        <div id="speciesWrap">
+          <label for="fSpecies">Choose species</label>
+          <select id="fSpecies"></select>
+        </div>
+
+        <div id="fungiWrap" hidden>
+          <label for="fFungiName">Fungi name</label>
+          <input id="fFungiName" list="fungiList" placeholder="Start typing…" autocomplete="off">
+          <datalist id="fungiList"></datalist>
+          <button id="btnUnidentified" type="button" class="btn">❓ Unidentified</button>
+        </div>
+
+        <button id="btnUseSpecies" type="button" class="btn">Use this</button>
+        <p class="hint">Native trees are green on the map, non-native trees amber,
+        wildflowers purple, fungi brown. This section hides the Treatment method —
+        that only applies to invasive plants.</p>
       </details>
 
       <label for="fDatetime">Date</label>
       <input id="fDatetime" type="date">
 
       <div id="methodWrap">
-        <label for="fMethod">Work method</label>
+        <label for="fMethod">Treatment method</label>
         <select id="fMethod"></select>
       </div>
 
@@ -92,25 +108,42 @@
         </div>
       </div>
 
+      <label for="fCount">Plant count (optional)</label>
+      <input id="fCount" type="number" inputmode="numeric" min="0" step="1" placeholder="how many plants">
+      <div class="seg" id="segCountType">
+        <button type="button" data-ctype="approx" class="active">Approx</button>
+        <button type="button" data-ctype="exact">Exact</button>
+      </div>
+
+      <label>Density (optional)</label>
+      <div class="seg" id="segDensity">
+        <button type="button" data-density="Low">Low</button>
+        <button type="button" data-density="Medium">Medium</button>
+        <button type="button" data-density="High">High</button>
+      </div>
+
       <label>Location</label>
       <div id="locStatus" class="locbox"></div>
+      <button id="btnRemovePoly" type="button" class="btn small danger" hidden>🗑️ Remove drawn area</button>
       <div class="btnrow">
         <button id="btnGPS" type="button" class="btn">📍 Use GPS</button>
-        <button id="btnPickMap" type="button" class="btn">🗺️ Pick on map</button>
+        <button id="btnPickMap" type="button" class="btn">🗺️ Pick / draw on map</button>
       </div>
       <p class="hint">A location is required — tap 📍 Use GPS outdoors (allow when Safari asks),
-      or 🗺️ Pick on map when you’re at the computer.</p>
+      or 🗺️ to place a point or draw an area on the map.</p>
 
       <label for="fNotes">Notes</label>
-      <textarea id="fNotes" placeholder="Optional — herbicide, weather, who helped…"></textarea>
+      <textarea id="fNotes" placeholder="Optional — herbicide, weather, habitat, substrate…"></textarea>
 
-      <label for="fPhoto">Photo (optional)</label>
-      <label class="btn" for="fPhoto">📷 Take / choose photo</label>
-      <input id="fPhoto" type="file" accept="image/*" hidden>
-      <div id="photoPreview" hidden>
-        <img id="photoImg" alt="Photo preview">
-        <button id="photoRemove" type="button" class="btn small danger">Remove photo</button>
+      <label for="fPhoto">Photos (optional, up to 4)</label>
+      <label class="btn" id="photoBtn" for="fPhoto">📷 Take / choose photo (0/4)</label>
+      <input id="fPhoto" type="file" accept="image/*" multiple hidden>
+      <div id="photoHint" class="hint" hidden>
+        🍄 For fungi: in-situ sunlight pictures of cap, gills/pores etc, and the full stipe
+        including intact base. Also photograph — and describe in Notes — the habitat and the
+        material the mushroom was growing on.
       </div>
+      <div id="photoThumbs"></div>
 
       <div class="checkrow">
         <label class="check"><input id="fFollowup" type="checkbox"> Follow-up needed</label>
@@ -133,7 +166,9 @@
       <div class="seg" id="segKind">
         <button type="button" data-kind="all" class="active">All</button>
         <button type="button" data-kind="invasive">Invasive</button>
-        <button type="button" data-kind="native">🌳 Native</button>
+        <button type="button" data-kind="trees">🌳 Trees</button>
+        <button type="button" data-kind="wildflower">🌸 Flowers</button>
+        <button type="button" data-kind="fungi">🍄 Fungi</button>
       </div>
       <button id="btnFollowupFilter" type="button">Follow-up</button>
     </div>
@@ -143,11 +178,21 @@
 
   <!-- Map -->
   <section id="view-map" class="view">
-    <div id="map" aria-label="Map of records (OpenStreetMap)"></div>
+    <div id="map" aria-label="Map of records (OpenStreetMap / Esri imagery)"></div>
     <div id="mapNoLoc" hidden></div>
+    <button id="btnBase" class="btn small" type="button" aria-label="Toggle satellite view">🛰️</button>
     <button id="btnLocate" class="btn small" type="button">📍</button>
     <div id="pickBar" hidden>
-      <div>Tap the map to place the point. Drag the pin to adjust it.</div>
+      <div class="seg" id="segPick">
+        <button type="button" data-mode="point" class="active">📍 Point</button>
+        <button type="button" data-mode="area">📐 Area</button>
+      </div>
+      <div id="pickHint">Tap the map to place the point. Drag the pin to adjust it.</div>
+      <div id="areaReadout" class="hint" hidden></div>
+      <div class="btnrow" id="areaTools" hidden>
+        <button id="btnUndoVertex" type="button" class="btn">↩️ Undo</button>
+        <button id="btnClearShape" type="button" class="btn">🗑️ Clear</button>
+      </div>
       <div class="btnrow">
         <button id="btnPickDone" type="button" class="btn primary">✓ Use this location</button>
         <button id="btnPickCancel" type="button" class="btn">Cancel</button>
@@ -171,8 +216,10 @@
 
     <label class="btn" for="importFile">♻️ Restore from backup file</label>
     <input id="importFile" type="file" accept="application/json,.json" hidden>
-    <p class="hint">Restoring can read a backup file from any Files location, including
-    iCloud Drive, Koofr or Drime. GeoJSON/CSV include details but not photos.</p>
+    <p class="hint">GPS entries export as Points; drawn areas as Polygons with the boundary and
+    area_m2 — QGIS may open them as separate point/polygon layers, which is normal. Drawn areas
+    also carry their centroid lat/lon in the CSV. GeoJSON/CSV include details but not photos;
+    the JSON backup includes photos.</p>
     <p class="hint">QGIS: Layer → Add Layer → Add Vector Layer… and choose the .geojson file.</p>
   </section>
 
