@@ -31,6 +31,7 @@ header {
   padding: calc(8px + env(safe-area-inset-top)) 14px 8px;
   background: var(--header); color: var(--header-ink);
 }
+body.map-open header { display: none; }
 #storageNote { font-size: .78rem; opacity: .92; margin-top: 2px; }
 .hdr-right { display: flex; align-items: center; gap: 6px; }
 .iconbtn {
@@ -73,13 +74,15 @@ input, select, textarea {
 input::placeholder, textarea::placeholder { color: var(--sub); }
 textarea { min-height: 90px; resize: vertical; }
 
-input[type="date"] {
+/* iOS gives date/time inputs an intrinsic min-width — force full width */
+input[type="date"], input[type="datetime-local"] {
   display: block;
   width: 100%; max-width: 100%; min-width: 0;
   -webkit-appearance: none; appearance: none;
   text-align: left;
 }
-input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+input[type="date"]::-webkit-date-and-time-value,
+input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 
 .hint { font-size: .85rem; color: var(--sub); margin-top: 6px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -111,6 +114,13 @@ details.native summary {
 details.native summary::-webkit-details-marker { display: none; }
 details.native summary::before { content: "▸ "; }
 details.native[open] summary::before { content: "▾ "; }
+
+/* grouped measurements */
+.measurebox {
+  margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius);
+  background: var(--field); padding: 2px 12px 12px;
+}
+.measurebox .mtitle { font-weight: 700; padding: 10px 0 2px; }
 
 .chip {
   display: flex; align-items: center; gap: 8px; margin-top: 8px;
@@ -185,24 +195,28 @@ html[data-theme="dark"] #btnFollowupFilter.on { background: #4a2c14; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
-#btnBase { position: absolute; top: 10px; right: 12px; z-index: 1000; }
+/* map controls — compact, header is hidden on the map tab */
+#btnBase { position: absolute; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 1000; }
 #btnLocate { position: absolute; right: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1000; }
 #mapNoLoc {
   position: absolute; left: 10px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1000;
-  background: var(--card); border-radius: 999px; padding: 6px 12px; font-size: .8rem;
+  background: var(--card); border-radius: 999px; padding: 4px 10px; font-size: .75rem;
   box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
 #pickBar {
-  position: absolute; top: 64px; left: 10px; right: 10px; z-index: 1000;
-  background: var(--card); border: 2px solid var(--green); border-radius: var(--radius);
-  padding: 10px; font-weight: 600;
+  position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 8px; right: 8px;
+  z-index: 1000; background: var(--card); border: 2px solid var(--green);
+  border-radius: 10px; padding: 6px; font-weight: 600; font-size: .85rem;
 }
-#pickBar .seg { margin-bottom: 8px; }
-#pickBar #pickHint { font-weight: 400; }
-#areaReadout { font-weight: 700; margin: 6px 0; }
-#areaTools { margin-top: 8px; }
+#pickBar .seg { margin: 0 0 4px; }
+#pickBar .seg button { min-height: 40px; font-size: .88rem; }
+#pickBar .btn { min-height: 42px; padding: 8px; font-size: .92rem; margin-top: 6px; }
+#pickBar .btnrow { gap: 8px; }
+#pickHint { font-weight: 400; font-size: .75rem; color: var(--sub); margin-top: 2px; }
+#areaReadout { font-weight: 700; font-size: .8rem; color: var(--ink); margin: 2px 0 0; }
+#areaTools { margin-top: 2px; }
 .vtx {
-  width: 14px; height: 14px; border-radius: 50%;
+  width: 18px; height: 18px; border-radius: 50%;
   background: #1565c0; border: 2px solid #fff; box-shadow: 0 0 3px rgba(0,0,0,.5);
 }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--ink); }

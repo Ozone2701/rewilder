@@ -28,9 +28,8 @@ const METHODS = [
   'Stem injection (hatchet)', 'Hand-pulled', 'Foliar spray'
 ];
 const UNITS = ['plants', 'm²', 'acre', 'ha', 'm of hedge'];
-const SIZES = ['Small', 'Medium', 'Large'];
 
-const NATIVE_TREES = [
+const NATIVE_TREES = [ // fixed list — the 27 native Irish trees
   'Alder', 'Alder buckthorn', 'Ash', 'Aspen', 'Bird cherry', 'Blackthorn',
   'Crab apple', 'Downy birch', 'Elder', 'Goat willow', 'Grey willow',
   'Hawthorn', 'Hazel', 'Holly', 'Juniper', 'Pedunculate oak',
@@ -38,7 +37,7 @@ const NATIVE_TREES = [
   'Silver birch', 'Spindle', 'Strawberry tree', 'Wych elm', 'Whitebeam',
   'Wild cherry', 'Yew'
 ];
-const NONNATIVE_TREES = [ // excludes species already in the invasive lists
+const NONNATIVE_TREES = [ // suggestions for the type-in box
   'Horse chestnut', 'Turkey oak', 'Lawson cypress', 'Leyland cypress',
   'Sitka spruce', 'Lodgepole pine', 'Douglas fir', 'Norway spruce',
   'Copper beech', 'Common beech', 'Holm oak', 'Sweet chestnut'
@@ -89,12 +88,13 @@ function toast(msg, ms = 2600) {
   toast._h = setTimeout(() => { t.hidden = true; }, ms);
 }
 const pad = (n) => String(n).padStart(2, '0');
-function todayForInput(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+function nowForInput(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+         `T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 function fmtDT(iso) {
   if (!iso) return '';
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) { // legacy date-only strings
     const [y, m, d] = iso.split('-').map(Number);
     return new Date(y, m - 1, d).toLocaleDateString(undefined,
       { year: 'numeric', month: 'short', day: 'numeric' });
@@ -167,6 +167,7 @@ let photos = [];                       // data URLs, max MAX_PHOTOS
 let draftLoc = { lat: null, lon: null, acc: null, src: 'none' };
 let draftPoly = null;                  // [[lat,lng],...] when an area is drawn
 let draftSize = '', draftDensity = '', draftCountType = 'approx';
+let draftSpeciesName = '';             // species name for non-invasive kinds
 let formKind = 'invasive';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
@@ -179,7 +180,6 @@ async function init() {
   for (const p of PLANT_SUGGESTIONS) $('plantList').append(new Option(p));
   for (const m of METHODS) $('fMethod').append(new Option(m, m));
   for (const u of UNITS) $('fUnit').append(new Option(u, u));
-  for (const f of FUNGI_SUGGESTIONS) $('fungiList').append(new Option(f, f));
   fillSpecies('native');
 
   /* theme */
@@ -201,10 +201,10 @@ async function init() {
   /* form wiring */
   $('recordForm').addEventListener('submit', saveRecord);
   $('fPlantSel').addEventListener('change', syncPlantOtherVisibility);
-  $('fCategory').addEventListener('change', () => updateCategoryUI());
+  $('fCategory').addEventListener('change', updateCategoryUI);
   $('btnUseSpecies').addEventListener('click', useSpecies);
   $('btnUnidentified').addEventListener('click', () => {
-    $('fFungiName').value = 'Unidentified fungi';
+    $('fSpeciesType').value = 'Unidentified fungi';
   });
   $('kindChip').addEventListener('click', e => {
     if (e.target && e.target.id === 'kindChipClear') clearSpeciesKind();
@@ -305,6 +305,8 @@ function showTab(name) {
   document.querySelectorAll('.tabbar button').forEach(b =>
     b.classList.toggle('active', b.dataset.tab === name));
   $(`view-${name}`).classList.add('active');
+  /* hide the header on the map tab to free space */
+  document.body.classList.toggle('map-open', name === 'map');
   if (name === 'map') {
     ensureMap();
     const last = lastLocated();
@@ -319,12 +321,12 @@ function lastLocated() {
                     (b.createdAt || '').localeCompare(a.createdAt || ''))[0] || null;
 }
 
-/* ---------- Plant / species selection ---------- */
+/* ---------- Plant selection ---------- */
 function fillPlantSelect() {
   const sel = $('fPlantSel');
   sel.innerHTML = '';
   for (const p of COMMON_PLANTS) sel.append(new Option(p, p));
-  sel.append(new Option('✏️ Other / type own…', PLANT_OTHER));
+  sel.append(new Option('Other', PLANT_OTHER));
 }
 function syncPlantOtherVisibility() {
   $('plantOtherWrap').hidden = ($('fPlantSel').value !== PLANT_OTHER);
@@ -345,28 +347,41 @@ function setPlant(name) {
     $('plantOtherWrap').hidden = false;
   }
 }
+
+/* ---------- Species (tree / wildflower / fungi) ---------- */
 function fillSpecies(cat) {
   const sel = $('fSpecies');
   sel.innerHTML = '';
-  const list = cat === 'nonnative' ? NONNATIVE_TREES
-    : cat === 'wildflower' ? WILDFLOWERS : NATIVE_TREES;
-  for (const s of list) sel.append(new Option(s, s));
+  for (const s of NATIVE_TREES) sel.append(new Option(s, s));
 }
 function updateCategoryUI() {
   const cat = $('fCategory').value;
   const isFungi = cat === 'fungi';
-  $('speciesWrap').hidden = isFungi;
-  $('fungiWrap').hidden = !isFungi;
-  if (!isFungi) fillSpecies(cat);
+  $('speciesWrap').hidden = (cat !== 'native');
+  $('typeWrap').hidden = (cat === 'native');
+  if (cat === 'native') {
+    fillSpecies('native');
+  } else {
+    const list = cat === 'nonnative' ? NONNATIVE_TREES
+      : cat === 'wildflower' ? WILDFLOWERS : FUNGI_SUGGESTIONS;
+    const dl = $('speciesTypeList');
+    dl.innerHTML = '';
+    for (const s of list) dl.append(new Option(s, s));
+    $('fSpeciesType').value = '';
+    $('btnUnidentified').hidden = !isFungi;
+    $('typeLabel').textContent = isFungi ? 'Fungi name' : 'Species name';
+  }
 }
 function useSpecies() {
   const cat = $('fCategory').value;
   let name;
-  if (cat === 'fungi') {
-    name = $('fFungiName').value.trim() || 'Unidentified fungi';
-  } else {
+  if (cat === 'native') {
     name = $('fSpecies').value;
     if (!name) { toast('Choose a species first.'); return; }
+  } else {
+    name = $('fSpeciesType').value.trim();
+    if (!name && cat === 'fungi') name = 'Unidentified fungi';
+    if (!name) { toast('Type a name first (or tap Unidentified for fungi).'); return; }
   }
   setSpeciesKind(cat, name);
   toast(`${CAT_META[cat].emoji} ${CAT_META[cat].label}: ${name}`);
@@ -378,6 +393,11 @@ function chipHTML(kind, name) {
 }
 function setSpeciesKind(kind, name) {
   formKind = kind;
+  draftSpeciesName = name || '';
+  $('fCategory').value = kind;
+  updateCategoryUI();
+  if (kind === 'native') $('fSpecies').value = name;
+  else $('fSpeciesType').value = name;
   $('fPlantSel').hidden = true;
   $('plantOtherWrap').hidden = true;
   $('kindChip').innerHTML = chipHTML(kind, name);
@@ -388,7 +408,9 @@ function setSpeciesKind(kind, name) {
 }
 function clearSpeciesKind() {
   formKind = 'invasive';
+  draftSpeciesName = '';
   $('kindChip').hidden = true;
+  $('kindChip').innerHTML = '';
   $('fPlantSel').hidden = false;
   syncPlantOtherVisibility();
   updateMethodVisibility();
@@ -418,7 +440,7 @@ function setDensity(d) {
     x.classList.toggle('active', x.dataset.density === draftDensity));
 }
 
-/* ---------- Form reset / location status ---------- */
+/* ---------- Location status ---------- */
 function clearDraftLocation() {
   draftLoc = { lat: null, lon: null, acc: null, src: 'none' };
   draftPoly = null;
@@ -554,13 +576,14 @@ function repeatLast() {
 /* ---------- Save ---------- */
 async function saveRecord(e) {
   e.preventDefault();
-  const plant = currentPlant();
   const datetime = $('fDatetime').value;
+  const plant = formKind === 'invasive' ? currentPlant() : draftSpeciesName;
   if (formKind === 'invasive' && !plant) {
     toast('Please choose a plant, or type the species under “Other”.');
     return;
   }
-  if (!datetime) { toast('Please set the date.'); return; }
+  if (!plant) { toast('Please choose a species.'); return; }
+  if (!datetime) { toast('Please set the date and time.'); return; }
   const hasPoly = draftPoly && draftPoly.length >= 3;
   if (draftLoc.lat == null && !hasPoly) {
     toast('A location is required — tap 📍 Use GPS or 🗺️ Pick / draw on map.');
@@ -579,8 +602,7 @@ async function saveRecord(e) {
   const rec = {
     id: editingId || uid(),
     kind: formKind,
-    plant: formKind === 'invasive' ? plant : plant,
-    datetime,
+    plant, datetime,
     method: formKind === 'invasive' ? $('fMethod').value : '',
     size: draftSize || '',
     amount: amountTxt ? Number(amountTxt) : null,
@@ -617,9 +639,10 @@ function resetForm() {
   editingId = null;
   photos = [];
   formKind = 'invasive';
+  draftSpeciesName = '';
   $('formTitle').textContent = 'New work record';
   $('recordForm').reset();
-  $('fDatetime').value = todayForInput();
+  $('fDatetime').value = nowForInput();
   $('fPlantSel').hidden = false;
   $('fPlantSel').value = DEFAULT_PLANT;
   $('fPlantOther').value = '';
@@ -687,14 +710,18 @@ function renderList() {
       '<p class="empty">No records match. Add your first entry from the “Add” tab.</p>';
     return;
   }
-  $('recordList').innerHTML = items.map(r => `
+  $('recordList').innerHTML = items.map(r => {
+    const k = r.kind || 'invasive';
+    const methodTxt = r.method ? esc(r.method)
+      : (k !== 'invasive' ? esc(CAT_META[k].label.toLowerCase()) : '—');
+    return `
     <div class="rec" data-id="${r.id}">
       <div class="rec-main" data-act="view">
         <div class="rec-title">${esc(r.plant)}
           ${kindBadge(r)} ${flagBadges(r)}
           ${(r.photos && r.photos.length) || r.photo ? '<span class="badge">📷</span>' : ''}
         </div>
-        <div class="rec-sub">${esc(fmtDT(r.datetime))} · ${esc(r.method || CAT_META[r.kind || 'invasive'].label.toLowerCase())}
+        <div class="rec-sub">${esc(fmtDT(r.datetime))} · ${methodTxt}
           ${r.size ? '· ' + esc(r.size) : ''}${countText(r)}
           ${r.amount != null && r.unit ? '· ' + esc(`${r.amount} ${r.unit}`) : ''}
           ${r.density ? '· ' + esc(r.density) + ' density' : ''} ${locBadge(r)}</div>
@@ -705,7 +732,8 @@ function renderList() {
         <button type="button" data-act="edit">Edit</button>
         <button type="button" data-act="del" class="danger">Delete</button>
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 }
 function onListClick(e) {
   const btn = e.target.closest('[data-act]');
@@ -734,7 +762,7 @@ function viewRecord(id) {
     <h3>${esc(r.plant)} ${kindBadge(r)} ${flagBadges(r)}</h3>
     <table class="detail">
       <tr><th>Type</th><td>${CAT_META[kind].emoji} ${CAT_META[kind].label}</td></tr>
-      <tr><th>Date</th><td>${esc(fmtDT(r.datetime))}</td></tr>
+      <tr><th>Date &amp; time</th><td>${esc(fmtDT(r.datetime))}</td></tr>
       <tr><th>Treatment</th><td>${esc(r.method || '—')}</td></tr>
       <tr><th>Size</th><td>${r.size ? esc(r.size) : '—'}</td></tr>
       <tr><th>Area / quantity</th><td>${r.amount != null ? esc(`${r.amount} ${r.unit}`) : '—'}</td></tr>
@@ -766,7 +794,13 @@ function editRecord(id) {
   const kind = r.kind || 'invasive';
   if (kind !== 'invasive') setSpeciesKind(kind, r.plant);
   else setPlant(r.plant);
-  $('fDatetime').value = (r.datetime || '').slice(0, 10);
+  /* old date-only values get the current time attached (per your choice) */
+  let dtv = r.datetime || '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dtv)) {
+    const n = new Date();
+    dtv = dtv + 'T' + pad(n.getHours()) + ':' + pad(n.getMinutes());
+  }
+  $('fDatetime').value = dtv.slice(0, 16);
   $('fMethod').value = r.method || METHODS[0];
   setSize(r.size || '');
   $('fAmount').value = r.amount != null ? r.amount : '';
@@ -833,6 +867,11 @@ function toggleBase() {
     $('btnBase').textContent = '🛰️';
   }
 }
+function onMapClick(e) {
+  if (!pickMode) return;
+  if (pickMode === 'point') placePointMarker(e.latlng);
+  else if (pickMode === 'area') addVertex(e.latlng);
+}
 function styleFor(r) {
   const s = CAT_STYLE[r.kind || 'invasive'];
   return {
@@ -894,7 +933,6 @@ function pickOnMap() {
       map.setView([draftLoc.lat, draftLoc.lon], Math.max(map.getZoom(), 16));
     }
   }
-  toast('Point mode: tap to place. Area mode: tap each corner.');
 }
 function setPickMode(m) {
   pickMode = m;
@@ -903,8 +941,8 @@ function setPickMode(m) {
   $('areaTools').hidden = (m !== 'area');
   $('areaReadout').hidden = (m !== 'area');
   $('pickHint').textContent = m === 'area'
-    ? 'Tap each corner of the area. Drag any dot to adjust. Undo removes the last corner.'
-    : 'Tap the map to place the point. Drag the pin to adjust it.';
+    ? 'Tap each corner. Drag dots to adjust.'
+    : 'Tap the map to place the point.';
   $('btnPickDone').textContent = m === 'area' ? '✓ Use this area' : '✓ Use this location';
   clearTempPick();
 }
@@ -917,7 +955,7 @@ function addVertex(latlng) {
   const m = L.marker(latlng, {
     draggable: true,
     icon: L.divIcon({ className: '', html: '<div class="vtx"></div>',
-                      iconSize: [14, 14], iconAnchor: [7, 7] })
+                      iconSize: [18, 18], iconAnchor: [9, 9] })
   }).addTo(map);
   m.on('drag dragend', updatePickPoly);
   vertexMarkers.push(m);
@@ -937,7 +975,7 @@ function updatePickPoly() {
   if (coords.length < 3) {
     el.textContent = 'Tap to add corners…';
   } else {
-    el.textContent = `Area so far: ${fmtArea(geodesicArea(coords))} — add more corners or drag to adjust.`;
+    el.textContent = `Area: ${fmtArea(geodesicArea(coords))}`;
   }
 }
 function undoVertex() {
@@ -969,7 +1007,7 @@ function confirmPick() {
     $('fAmount').value = m2 < 10000 ? Math.round(m2) : +(m2 / 10000).toFixed(2);
     $('fUnit').value = m2 < 10000 ? 'm²' : 'ha';
     showLocStatus();
-    toast(`Area set: ${fmtArea(m2)} — filled into Area / quantity.`);
+    toast(`Area set: ${fmtArea(m2)} — now add count & density.`);
   } else {
     if (!pickMarker) { toast('Tap the map first.'); return; }
     const p = pickMarker.getLatLng();
@@ -1000,6 +1038,11 @@ function locateOnMap() {
 
 /* ---------- GeoJSON / CSV export, cloud backup, restore ---------- */
 const recordsWithCoords = () => records.filter(r => r.lat != null && r.lon != null);
+function areaM2Of(r) {
+  if (r.poly && r.poly.length >= 3)
+    return Math.round(geodesicArea(r.poly.map(p => ({ lat: p[0], lng: p[1] }))));
+  return null;
+}
 
 function featureProps(r) {
   return {
@@ -1008,6 +1051,7 @@ function featureProps(r) {
     plant: r.plant, datetime: r.datetime, method: r.method,
     size: r.size || '',
     amount: r.amount, unit: r.unit,
+    area_m2: areaM2Of(r),
     count: r.count ?? null, count_type: r.count_type || '',
     density: r.density || '',
     followup_needed: !!r.followup,
@@ -1054,13 +1098,14 @@ const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 function exportCSV() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
   const head = ['id', 'kind', 'plant', 'datetime', 'method', 'size', 'amount', 'unit',
-    'count', 'count_type', 'density',
+    'area_m2', 'count', 'count_type', 'density',
     'latitude', 'longitude', 'accuracy_m', 'location_source', 'has_poly',
     'followup_needed', 'removed', 'firewood', 'photos_n', 'notes',
     'created_at', 'updated_at'];
   const rows = records.map(r => [
     r.id, r.kind || 'invasive', r.plant, r.datetime, r.method, r.size || '',
-    r.amount, r.unit, r.count ?? '', r.count_type || '', r.density || '',
+    r.amount, r.unit, areaM2Of(r) ?? '', r.count ?? '', r.count_type || '',
+    r.density || '',
     r.lat ?? '', r.lon ?? '', r.acc ?? '', r.locSrc ?? '',
     r.poly && r.poly.length >= 3 ? 'yes' : 'no',
     r.followup ? 'yes' : 'no', r.removed ? 'yes' : 'no', r.firewood ? 'yes' : 'no',

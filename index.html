@@ -40,8 +40,8 @@
     <h2 id="formTitle">New work record</h2>
     <form id="recordForm" novalidate>
       <button id="btnRepeatLast" type="button" class="btn">♻️ Repeat last entry</button>
-      <p class="hint">Copies plant, treatment, size, quantity, count, density and flags from
-      your previous record. Fresh date and a new GPS position. Notes and photos are not copied.</p>
+      <p class="hint">Copies plant, treatment, size, area, count, density and flags from
+      your previous record. Fresh date/time and a new GPS position. Notes and photos are not copied.</p>
 
       <label for="fPlantSel">Plant</label>
       <select id="fPlantSel"></select>
@@ -69,11 +69,11 @@
           <select id="fSpecies"></select>
         </div>
 
-        <div id="fungiWrap" hidden>
-          <label for="fFungiName">Fungi name</label>
-          <input id="fFungiName" list="fungiList" placeholder="Start typing…" autocomplete="off">
-          <datalist id="fungiList"></datalist>
-          <button id="btnUnidentified" type="button" class="btn">❓ Unidentified</button>
+        <div id="typeWrap" hidden>
+          <label for="fSpeciesType" id="typeLabel">Species name</label>
+          <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
+          <datalist id="speciesTypeList"></datalist>
+          <button id="btnUnidentified" type="button" class="btn" hidden>❓ Unidentified</button>
         </div>
 
         <button id="btnUseSpecies" type="button" class="btn">Use this</button>
@@ -82,8 +82,8 @@
         that only applies to invasive plants.</p>
       </details>
 
-      <label for="fDatetime">Date</label>
-      <input id="fDatetime" type="date">
+      <label for="fDatetime">Date &amp; time</label>
+      <input id="fDatetime" type="datetime-local">
 
       <div id="methodWrap">
         <label for="fMethod">Treatment method</label>
@@ -97,29 +97,32 @@
         <button type="button" data-size="Large">Large</button>
       </div>
 
-      <div class="row2">
-        <div>
-          <label for="fAmount">Area / quantity</label>
-          <input id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="optional">
+      <div class="measurebox">
+        <div class="mtitle">📐 Area, count &amp; density</div>
+        <div class="row2">
+          <div>
+            <label for="fAmount">Area / quantity</label>
+            <input id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="optional">
+          </div>
+          <div>
+            <label for="fUnit">Unit</label>
+            <select id="fUnit"></select>
+          </div>
         </div>
-        <div>
-          <label for="fUnit">Unit</label>
-          <select id="fUnit"></select>
+        <label for="fCount">Plant count (optional)</label>
+        <input id="fCount" type="number" inputmode="numeric" min="0" step="1" placeholder="how many plants">
+        <div class="seg" id="segCountType">
+          <button type="button" data-ctype="approx" class="active">Approx</button>
+          <button type="button" data-ctype="exact">Exact</button>
         </div>
-      </div>
-
-      <label for="fCount">Plant count (optional)</label>
-      <input id="fCount" type="number" inputmode="numeric" min="0" step="1" placeholder="how many plants">
-      <div class="seg" id="segCountType">
-        <button type="button" data-ctype="approx" class="active">Approx</button>
-        <button type="button" data-ctype="exact">Exact</button>
-      </div>
-
-      <label>Density (optional)</label>
-      <div class="seg" id="segDensity">
-        <button type="button" data-density="Low">Low</button>
-        <button type="button" data-density="Medium">Medium</button>
-        <button type="button" data-density="High">High</button>
+        <label>Density (optional)</label>
+        <div class="seg" id="segDensity">
+          <button type="button" data-density="Low">Low</button>
+          <button type="button" data-density="Medium">Medium</button>
+          <button type="button" data-density="High">High</button>
+        </div>
+        <p class="hint">Draw an area on the map and its size lands here automatically —
+        then add the count and density.</p>
       </div>
 
       <label>Location</label>
@@ -187,7 +190,7 @@
         <button type="button" data-mode="point" class="active">📍 Point</button>
         <button type="button" data-mode="area">📐 Area</button>
       </div>
-      <div id="pickHint">Tap the map to place the point. Drag the pin to adjust it.</div>
+      <div id="pickHint">Tap the map to place the point.</div>
       <div id="areaReadout" class="hint" hidden></div>
       <div class="btnrow" id="areaTools" hidden>
         <button id="btnUndoVertex" type="button" class="btn">↩️ Undo</button>
@@ -216,10 +219,9 @@
 
     <label class="btn" for="importFile">♻️ Restore from backup file</label>
     <input id="importFile" type="file" accept="application/json,.json" hidden>
-    <p class="hint">GPS entries export as Points; drawn areas as Polygons with the boundary and
-    area_m2 — QGIS may open them as separate point/polygon layers, which is normal. Drawn areas
-    also carry their centroid lat/lon in the CSV. GeoJSON/CSV include details but not photos;
-    the JSON backup includes photos.</p>
+    <p class="hint">GPS entries export as Points; drawn areas as Polygons with the boundary,
+    area_m2 and centroid — QGIS may open them as separate point/polygon layers, which is normal.
+    GeoJSON/CSV include details but not photos; the JSON backup includes photos.</p>
     <p class="hint">QGIS: Layer → Add Layer → Add Vector Layer… and choose the .geojson file.</p>
   </section>
 
