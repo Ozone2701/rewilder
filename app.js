@@ -12,7 +12,7 @@ const DEFAULT_PLANT = 'Rhododendron';
 const PLANT_SUGGESTIONS = [
   'Rhododendron', 'Himalayan cotoneaster', 'Cherry laurel', 'Giant hogweed',
   'Himalayan balsam', 'Japanese knotweed', 'Gunnera', 'Montbretia',
-  'Snowberry', 'Old man\'s beard', 'Sea buckthorn', 'Sycamore',
+  'Snowberry', "Old man's beard", 'Sea buckthorn', 'Sycamore',
   'Butterfly-bush', 'Winter heliotrope', 'American skunk cabbage'
 ];
 const METHODS = [
@@ -45,14 +45,22 @@ function toast(msg, ms = 2600) {
   toast._h = setTimeout(() => { t.hidden = true; }, ms);
 }
 const pad = (n) => String(n).padStart(2, '0');
-function nowForInput(d = new Date()) {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+function todayForInput(d = new Date()) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 function fmtDT(iso) {
   if (!iso) return '';
-  const d = new Date(iso);
-  return isNaN(d) ? iso
-    : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  /* date-only strings ("2026-12-15") must be parsed as LOCAL midnight,
+     otherwise UTC parsing shifts the shown day in negative timezones */
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString(undefined,
+      { year: 'numeric', month: 'short', day: 'numeric' });
+  }
+  const dt = new Date(iso);
+  return isNaN(dt) ? iso
+    : dt.toLocaleString(undefined, { year: 'numeric', month: 'short',
+        day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 function fileStamp(d = new Date()) {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
@@ -241,17 +249,22 @@ function setSize(s) {
     x.classList.toggle('active', x.dataset.size === draftSize));
 }
 
+function updateMethodVisibility() {
+  $('methodWrap').hidden = (formKind === 'native');
+}
+
 function resetForm() {
   editingId = null;
   photoData = null;
   formKind = 'invasive';
   $('formTitle').textContent = 'New work record';
   $('recordForm').reset();
-  $('fDatetime').value = nowForInput();
+  $('fDatetime').value = todayForInput();
   $('fPlant').value = DEFAULT_PLANT;
   $('fPlant').disabled = false;
   $('kindChip').hidden = true;
   $('nativeSection').open = false;
+  updateMethodVisibility();
   $('photoImg').src = '';
   $('photoPreview').hidden = true;
   $('btnCancelEdit').hidden = true;
@@ -267,12 +280,14 @@ function setNativeKind(name) {
   $('kindChipName').textContent = name;
   $('kindChip').hidden = false;
   $('nativeSection').open = false;
+  updateMethodVisibility();
 }
 function clearNativeKind() {
   formKind = 'invasive';
   $('fPlant').disabled = false;
   $('fPlant').value = '';
   $('kindChip').hidden = true;
+  updateMethodVisibility();
 }
 
 function showLocStatus() {
@@ -362,7 +377,7 @@ function repeatLast() {
   $('fFollowup').checked = !!last.followup;
   $('fRemoved').checked = !!last.removed;
   $('fFirewood').checked = !!last.firewood;
-  /* notes and photo intentionally not copied; date/time is fresh */
+  /* notes and photo intentionally not copied; date is fresh */
   toast('Copied from your last record — getting fresh GPS…');
   useGPS();
 }
@@ -372,7 +387,7 @@ async function saveRecord(e) {
   const plant = $('fPlant').value.trim();
   const datetime = $('fDatetime').value;
   if (!plant) { toast('Please enter the plant name.'); $('fPlant').focus(); return; }
-  if (!datetime) { toast('Please set the date and time.'); return; }
+  if (!datetime) { toast('Please set the date.'); return; }
   if (draftLoc.lat == null || draftLoc.lon == null) {
     toast('A location is required — tap 📍 Use GPS or 🗺️ Pick on map.');
     return;
@@ -384,7 +399,7 @@ async function saveRecord(e) {
     id: editingId || uid(),
     kind: formKind,
     plant, datetime,
-    method: $('fMethod').value,
+    method: formKind === 'native' ? '' : $('fMethod').value,
     size: draftSize || '',
     amount: amountTxt ? Number(amountTxt) : null,
     unit: amountTxt ? $('fUnit').value : '',
@@ -491,7 +506,7 @@ function viewRecord(id) {
     <h3>${esc(r.plant)} ${kindBadge(r)} ${flagBadges(r)}</h3>
     <table class="detail">
       <tr><th>Type</th><td>${r.kind === 'native' ? '🌳 Native tree' : '🌾 Invasive plant'}</td></tr>
-      <tr><th>Date / time</th><td>${esc(fmtDT(r.datetime))}</td></tr>
+      <tr><th>Date</th><td>${esc(fmtDT(r.datetime))}</td></tr>
       <tr><th>Method</th><td>${esc(r.method || '—')}</td></tr>
       <tr><th>Size</th><td>${r.size ? esc(r.size) : '—'}</td></tr>
       <tr><th>Area / quantity</th><td>${r.amount != null ? esc(`${r.amount} ${r.unit}`) : '—'}</td></tr>
@@ -513,14 +528,14 @@ function closeModal() { $('viewModal').hidden = true; }
 function editRecord(id) {
   const r = records.find(x => x.id === id);
   if (!r) return;
-  editingId = r.id;
+  resetForm();          // clear everything first (it nulls editingId)
+  editingId = r.id;     // set AFTER resetForm so saving updates, not duplicates
   closeModal();
-  $('formTitle').textContent = 'Edit record';
-  resetForm();
   $('formTitle').textContent = 'Edit record';
   $('fPlant').value = r.plant;
   if (r.kind === 'native') setNativeKind(r.plant);
-  $('fDatetime').value = r.datetime;
+  /* old records may carry a time — a date input only accepts YYYY-MM-DD */
+  $('fDatetime').value = (r.datetime || '').slice(0, 10);
   $('fMethod').value = r.method || METHODS[0];
   setSize(r.size || '');
   $('fAmount').value = r.amount != null ? r.amount : '';

@@ -72,6 +72,16 @@ input, select, textarea {
 }
 input::placeholder, textarea::placeholder { color: var(--sub); }
 textarea { min-height: 90px; resize: vertical; }
+
+/* v4: equal-width date box on iOS (iOS gives date inputs an intrinsic width) */
+input[type="date"] {
+  display: block;
+  width: 100%; max-width: 100%; min-width: 0;
+  -webkit-appearance: none; appearance: none;
+  text-align: left;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+
 .hint { font-size: .85rem; color: var(--sub); margin-top: 6px; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .btnrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -89,6 +99,8 @@ textarea { min-height: 90px; resize: vertical; }
 
 .check { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-weight: 600; }
 .check input { width: 26px; height: 26px; accent-color: var(--green); }
+.checkrow { margin-top: 16px; display: grid; gap: 10px; }
+.checkrow .check { margin-top: 0; }
 
 details.native {
   margin-top: 14px; border: 1px dashed var(--line); border-radius: var(--radius);
@@ -107,7 +119,10 @@ details.native[open] summary::before { content: "▾ "; }
   border-radius: var(--radius); padding: 10px 12px; font-weight: 600;
 }
 html[data-theme="dark"] .chip { background: #102540; border-color: #1565c0; color: #90caf9; }
-.chip button { margin-left: auto; background: none; border: 0; color: inherit; font-size: 1.1rem; font-weight: 700; padding: 4px 10px; }
+.chip button {
+  margin-left: auto; background: none; border: 0; color: inherit;
+  font-size: 1.1rem; font-weight: 700; padding: 4px 10px;
+}
 
 .locbox {
   border: 1px solid var(--line); border-radius: var(--radius);
@@ -128,6 +143,7 @@ html[data-theme="dark"] .chip { background: #102540; border-color: #1565c0; colo
   font-weight: 600; font-size: .95rem; color: var(--sub);
 }
 .seg button.active { background: var(--green); color: #fff; }
+#segSize { margin-top: 2px; }
 #btnFollowupFilter {
   white-space: nowrap; border: 2px solid var(--line); border-radius: var(--radius);
   background: var(--field); color: var(--ink);
@@ -155,6 +171,8 @@ html[data-theme="dark"] #btnFollowupFilter.on { background: #4a2c14; }
 .badge.native { background: #bbdefb; color: #0d47a1; }
 .badge.loc { background: #e3f2fd; color: #0d47a1; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
+.badge.removed { background: #c8e6c9; color: #1b5e20; }
+.badge.fire { background: #ffccbc; color: #bf360c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
 #pickBar {
@@ -204,9 +222,3 @@ table.detail td { padding: 7px 0; }
 @media (min-width: 700px) {
   #view-add, #view-list, #view-export { left: 0; right: 0; max-width: 640px; margin: 0 auto; }
 }
-/* v3 additions: size buttons, flag checkboxes, new badges */
-#segSize { margin-top: 2px; }
-.checkrow { margin-top: 16px; display: grid; gap: 10px; }
-.checkrow .check { margin-top: 0; }
-.badge.removed { background: #c8e6c9; color: #1b5e20; }
-.badge.fire { background: #ffccbc; color: #bf360c; }
