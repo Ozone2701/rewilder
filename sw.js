@@ -1,6 +1,8 @@
-/* Caches the app shell so the app opens without internet.
-   Map tiles (OSM and satellite) are NOT cached — the map needs internet. */
-const CACHE = 'farm-invasive-log-v26';
+/* Rewilder service worker — v29
+   App shell is NETWORK-FIRST (cache is the offline fallback), so
+   deployed updates reach the phone on the next open.
+   Map tiles (OSM and satellite) stay online-only. */
+const CACHE = 'farm-invasive-log-v29';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -21,15 +23,31 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (url.hostname.includes('openstreetmap') || url.hostname.includes('tile') ||
       url.hostname.includes('arcgisonline')) return;
-  e.respondWith(
-    caches.match(e.request, { ignoreSearch: true }).then(hit => hit ||
+  /* our own files: network first, cache only when offline */
+  if (url.origin === location.origin) {
+    e.respondWith(
       fetch(e.request).then(res => {
-        if (res.ok && (url.origin === location.origin || url.hostname.includes('unpkg'))) {
+        if (res.ok) {
           const copy = res.clone();
           caches.open(CACHE).then(c => c.put(e.request, copy));
         }
         return res;
-      }).catch(() => caches.match('./index.html'))
-    )
+      }).catch(() =>
+        caches.match(e.request, { ignoreSearch: true })
+          .then(hit => hit || caches.match('./index.html'))
+      )
+    );
+    return;
+  }
+  /* libraries (unpkg): cache-first — they never change */
+  e.respondWith(
+    caches.match(e.request).then(hit => hit ||
+      fetch(e.request).then(res => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(e.request, copy));
+        }
+        return res;
+      }))
   );
 });
