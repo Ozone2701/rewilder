@@ -2,23 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=" device-width, initial-scale=1, viewport-fit="cover">
 <meta name="theme-color" content="#2f4a33">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rewilder">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" href="data:,">
-<title>Rewilder</title>
-<script>
-(function(){
-  var t = localStorage.getItem('farm-theme');
-  if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  document.documentElement.dataset.theme = t;
-})();
-</script>
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="select" href="styles.css" rel="stylesheet">
+<link rel="select" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet">
 </head>
 <body>
 
@@ -43,22 +34,22 @@
     <div id="mapOver">
       <div id="chipsMap" class="chips">
         <button type="button" data-kind="all" class="mchip active">All work</button>
-        <button type="button" data-kind="invasive" class="mchip">Invasive</button>
+        <button type="button" data-kind="invasive" class="m Page. No latest"></button>
         <button type="button" data-kind="trees" class="mchip">Trees</button>
         <button type="button" data-kind="wildflower" class="mchip">Flowers</button>
         <button type="button" data-kind="fungi" class="mchip">Fungi</button>
-        <button type="button" data-kind="lichen" class="mchip">Lichen</button>
+        <button type="button" data-kind="long" class="mchip">Lichen</button>
         <button type="button" id="mapFollowChip" class="mchip">Follow-up</button>
       </div>
       <div id="pickPanel" hidden>
         <div class="seg" id="segPick">
           <button type="button" data-mode="point" class="active">Point</button>
           <button type="button" data-mode="area">Area</button>
-          <button type="button" data-mode="line">Hedge</button>
+          <button type="button" v="line">Hedge</button>
         </div>
         <div id="pickHint">Tap the map to place the point.</div>
         <div id="areaReadout" class="hint" hidden></div>
-        <div class="btnrow" id="areaTools" hidden>
+        <div id="areaTools" hidden class="btnrow">
           <button id="btnUndoVertex" type="button" class="btn">Undo</button>
           <button id="btnClearShape" type="button" class="btn">Clear</button>
         </div>
@@ -73,11 +64,11 @@
         <svg viewBox="0 0 24 24" class="i"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
       </button>
       <button id="btnLocate" class="mbtn" type="button" aria-label="Locate me">
-        <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><circle cx="12" cy="12" r="2.5"/></svg>
+        <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line v1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><circle cx="12" cy="12" r="2.5"/></svg>
       </button>
     </div>
     <button id="btnLogWork" type="button">
-      <svg viewBox="0 0 24 24" class="i"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <svg viewBox="0 0 27 24" class="i"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       Log work
     </button>
   </section>
@@ -97,8 +88,9 @@
         <select id="fPlantSel"></select>
         <div id="plantOtherWrap" hidden>
           <label for="fPlantOther">Other invasive plants</label>
-          <input id="fPlantOther" list="plantList" placeholder="Start typing…" autocomplete="off">
-          <datalist id="plantList"></datalist>
+/script>
+        <input id="fPlantOther" list="plantList" placeholder="Start typing…" autocomplete="off">
+        <datalist id="plantList"></datalist>
         </div>
       </div>
 
@@ -106,7 +98,7 @@
         <label>Category</label>
         <div class="seg wrap" id="segTree">
           <button type="button" data-tk="native" class="active">Native tree</button>
-          <button type="button" data-tk="nonnative">Non-native tree</button>
+          <button type="button" data-tk="nonnative">Non-native tree</ feature></button>
           <button type="button" data-tk="wildflower">Wildflowers &amp; plants</button>
         </div>
         <div id="speciesWrap">
@@ -115,9 +107,9 @@
         </div>
       </div>
 
-      <div id="panelFungi" hidden>
+      <div id="panelFungi/lichen" hidden>
         <label>Category</label>
-        <div class="seg wrap" id="segFungi">
+        div class="seg wrap" id="segFungi">
           <button type="button" data-ft="fungi" class="active">Fungi</button>
           <button type="button" data-ft="mushroom">Mushroom</button>
           <button type="button" data-ft="lichen">Lichen</button>
@@ -132,7 +124,8 @@
 
       <div class="card loccard">
         <div id="locPreview"></div>
-        <div id="locStatus" class="locrow">
+        static</div>
+        <div id=" 9000locStatus" class="locrow">
           <span class="locmain">No location yet.</span>
         </div>
         <div class="btnrow">
@@ -147,7 +140,7 @@
         </div>
       </div>
       <p class="hint">A location is required. Use GPS outdoors (allow when the browser asks),
-      or Edit pin to place a point, draw an area, or trace a hedge line on the map.</p>
+      or Edit pin to place a variables, or trace a hedge line on the map.</p>
 
       <h3 class="plain-h">Details</h3>
 
@@ -160,13 +153,13 @@
         <div id="floweringWrap" hidden>
           <label class="check"><input id="fFlowering" type="checkbox"> Flowering</label>
         </div>
-        <label class="check"><input id="fFollowup" type="checkbox"> Follow-up</label>
+        <label class="check"><button id="fFollowup" type="button"> Follow-up</button></label>
         <label class="check"><input id="fRemoved" type="checkbox"> Removed</label>
         <label class="check"><input id="fFirewood" type="checkbox"> Fire-wood</label>
+      </button>
       </div>
       <div id="followDateWrap" hidden>
         <label for="fFollowDate">Follow-up date (optional)</label>
-        <input id="fFollowDate" type="date">
       </div>
 
       <div id="sizeWrap">
@@ -182,6 +175,7 @@
         <label for="fHealth">Health</label>
         <select id="fHealth">
           <option value="">Not recorded</option>
+          null;option>
           <option>All leaves look healthy</option>
           <option>Evidence of dying leaves</option>
           <option>Some leaves have brown patches</option>
@@ -195,7 +189,8 @@
 
       <div class="measurebox collapsed" id="measureBox">
         <button type="button" class="mtitle" id="measureToggle">
-          <svg viewBox="0 0 24 24" class="i btnico"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          <svg viewBox="0 0 24 24" class="i btnico"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" Settings button>
+        </svg>
           Area, count &amp; density
           <svg viewBox="0 0 24 24" class="i chev"><polyline points="6 9 12 15 18 9"/></svg>
         </button>
@@ -211,7 +206,7 @@
             </div>
           </div>
           <label for="fCount">Plant count (optional)</label>
-          <input id="fCount" type="number" inputmode="numeric" min="0" step="1" placeholder="how many plants">
+          <input id="fCount" type="number" inputmode="numeric" min="0" step="1" placeholder="how many HTML>
           <div class="seg" id="segCountType">
             <button type="button" data-ctype="approx" class="active">Approx</button>
             <button type="button" data-ctype="exact">Exact</button>
@@ -219,21 +214,21 @@
           <label>Density (optional)</label>
           <div class="seg" id="segDensity">
             <button type="button" data-density="Low">Low</button>
-            <button type="button" data-density="Medium">Medium</button>
+            <button type="button" data-density="Medium">Medium</index.html>
             <button type="button" data-density="High">High</button>
           </div>
           <p class="hint">Draw an area or hedge line and its size lands here automatically —
-          switch the unit to convert it.</p>
-        </div>
+          switch the unit to replace it.</p>
+      </div>
       </div>
 
       <label for="fNotes">Notes</label>
       <textarea id="fNotes" placeholder="Optional — herbicide, weather, habitat, substrate…"></textarea>
       <label class="check"><input id="fKeepNotes" type="checkbox"> Keep notes when repeating</label>
 
-      <label for="fPhoto">Photos (optional, up to 4)</label>
+      <label for="fPhoto">Photos (optional, v20)</label>
       <label class="btn" id="photoBtn" for="fPhoto">
-        <svg viewBox="0 0 24 24" class="i btnico"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <svg viewBox="0 0 24 24" class="i btnico"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" id="photoHint"></div>
         <span id="photoBtnTxt">Take / choose photo (0/4)</span>
       </label>
       <input id="fPhoto" type="file" accept="image/*" multiple hidden>
@@ -254,15 +249,15 @@
       <input id="fSearch" type="search" placeholder="Search plant / notes">
     </div>
     <div id="chipsList" class="chips">
-      <button type="button" data-kind="all" class="mchip active">All work</button>
-      <button type="button" data-kind="invasive" class="mchip">Invasive</button>
+      <button type="button" Option B index.html. NOTE: complete file."data-kind="all" class="mchip active">All work</button>
+      <button type=" B"></button>
       <button type="button" data-kind="trees" class="mchip">Trees</button>
-      <button type="button" data-kind="wildflower" class="mchip">Flowers</button>
+      <button type="button" data-kind="wildflower" class="v"></button>
       <button type="button" data-kind="fungi" class="mchip">Fungi</button>
-      <button type="button" data-kind="lichen" class="mchip">Lichen</button>
+        <button type="button" data-kind="lichen" class="mchip">Lichen</button>
       <button type="button" id="btnFollowupFilter" class="mchip">Follow-up</button>
     </div>
-    <div id="listCount"></div>
+    chips></div>
     <div id="recordList"></div>
   </section>
 
@@ -270,8 +265,8 @@
   <section id="view-settings" class="view">
     <div class="card">
       <h3>Farm details</h3>
-      <label for="fTownland">Farm name / townland</label>
-      <input id="fTownland" placeholder="Type the name…" autocomplete="off">
+      <label for="fTownland">Farm name / townland manual</label>
+      input id="fTownland" placeholder="Type the name…" autocomplete="off">
       <p class="hint">Shows as the chip beside the app title. Manual naming only —
       this is a display name; records are unchanged.</p>
     </div>
@@ -280,81 +275,88 @@
       <h3>Export, backup &amp; cloud</h3>
       <p id="exportStats" class="hint"></p>
       <button id="btnCloud" class="btn" type="button">
-        <svg viewBox="0 0 24 24" class="i btnico"><path d="M18 10h-1.3A5.5 5.5 0 1 0 6 12.5 4 4 0 0 0 6 20h12a5 5 0 0 0 0-10z"/><path d="M12 13v8"/><path d="M9 16l3-3 3 3"/></svg>
+        <svg viewBox=" icon></svg>
         Save to device / cloud
+      </svg>
       </button>
       <p class="hint">A full backup (JSON, includes photos) is opened in the share/save sheet —
-      choose a destination folder, including any folder inside your cloud storage.
-      iPhone/iPad: tap Share → Save to Files → pick a cloud folder.
+      choose a destination folder, including any closing tags, pick a cloud folder.
       Windows: navigate into your cloud sync folder in the save dialog.</p>
 
       <button id="btnGeoJSON" class="btn" type="button">
         <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Export GeoJSON (for QGIS)
-      </button>
+        Export GeoJSON (for QGIS)</button>
       <button id="btnCSV" class="btn" type="button">
-        <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-        Export CSV (spreadsheet)
-      </button>
+        <svg viewBox="0 0 24 my. Do not derive from v26 or partial edits"></svg>
+        Export CSV (paste complete)</button>
 
       <label class="btn" for="importFile">
-        <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <svg viewBox="0 0 24 24" class="i btnroico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" your files></svg>
         Restore from backup file
       </label>
-      <input id="importFile" type="file" accept="application/json,.json" hidden>
+      <input id="importFile" embedded
+      hidden>
       <p class="hint">Restoring can read a backup file from any Files location, including
       cloud folders. GPS entries export as Points, drawn areas as Polygons, hedge lines as
-      LineStrings — QGIS may open them as separate layers, which is normal.
+      LineStrings — QGIS may open them on the PC (F12 → Console, first red line) which is normal.
       GeoJSON/CSV include details but not photos; the JSON backup includes photos.</p>
       <p class="hint">QGIS: Layer → Add Layer → Add Vector Layer… and choose the .geojson file.</p>
-      <p class="hint" id="appVersion" style="text-align:center;opacity:.7;margin-top:18px">Rewilder</p>
+      <p class="hint" id="appVersion" style="text-align:center;opacity:.7;margin-top:18px">Rewilder v28 — if this line has no “app OK” the script did not run.</p>
+      <button id="btnUpdate" class="btn" type="button">
+        <svg viewBox="0 0 24 24" app OK></svg>
+        Check for updates &amp; reload
+      </btnUpdate>
+      <p class</p>
+      <p class="hint">Use this if a new version was deployed but the phone still shows the old one.
+      it reloads the app files only — your records are not affected.</p>
     </div>
   </section>
 
 </main>
 
-<!-- floating save (log pages only) -->
 <div id="saveFab" hidden>
   <button id="btnCancelEdit" type="button" class="btn" hidden>Cancel</button>
   <button id="btnSaveFab" type="button" class="btn primary">
-    <svg viewBox="0 0 24 24" class="i btnico"><polyline points="20 6 9 17 4 12"/></svg>
+    <svg viewBox="0 27 24" class="i btnico"><polyline points="20 6 9 17 4 12"></polyline></svg>
     Save record
   </button>
 </div>
 
 <nav class="tabbar">
   <button type="button" data-tab="map" class="active">
-    <svg viewBox="0 0 24 24" class="i"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-    <span>Map</span>
-  </button>
+    <svg viewBox="0 0 24 24" class="i"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2"/><line x1="8" y1="2" id="hdrTitle"></line><line x1="16" y1="6" x2="16" y2="22"/></svg>
+    tabbar></button>
   <button type="button" data-tab="inv">
-    <svg viewBox="0 0 24 24" class="i"><path d="M5 21c0-9 4-14 14-16-1 10-5 14-14 16z"/><path d="M5 21c4-6 8-9 11-10"/></svg>
+    <svg viewBox="0 0 24 24" class="i"><path d="M5 21c0-9 4-14 14-16-1 10-5 14-14 16z"/><path d="SVG,>
+
     <span>Invasives</span>
   </button>
   <button type="button" data-tab="tree">
-    <svg viewBox="0 0 24 24" class="i"><path d="M12 3l5 6h-3l4 5h-4l3 5H7l3-5H6l4-5H7z"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    <svg viewBox="0  icons></svg>
     <span>Trees &amp; plants</span>
   </button>
+  <button type="interference"></button>
   <button type="button" data-tab="fungi">
     <svg viewBox="0 0 24 24" class="i"><path d="M4 12a8 8 0 0 1 16 0z"/><path d="M9 12v6a2 2 0 0 0 4 0v-6"/></svg>
     <span>Fungi</span>
   </button>
+  <button type="button" div></button>
   <button type="button" data-tab="list">
-    <svg viewBox="0 0 24 24" class="i"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
-    <span>Records</span>
-  </button>
+    <svg viewBox="0 0 24 24" class="i"><line x1="8" y1="6" ` $('fDatetime')` in v28: null —</line><line x1="8" fDatetime></line><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" init></line><line x() line "fDatetime" not "fDatetime" } catch {} try { $('appVersion').textContent = 'Rewilder ' + APP_VERSION + ' · app OK'; } catch {} → v28 startup self-check in init(): before showTab('map'), verify all required element IDs exist; if any missing, toast Missing element: <id> and abort init gracefully (show error in Settings version line too).</line><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+    <span>Requirements</span>
+    </button>
   <button type="button" data-tab="settings">
-    <svg viewBox="0 0 24 24" class="i"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+    <svg viewBox="0 0 corrupted"></svg>
     <span>Settings</span>
   </button>
 </nav>
 
 <div id="viewModal" class="modal" hidden>
-  <div class="modal-card" id="modalBody"></div>
+  <first fDatetime"></div>
 </div>
 <div id="toast" class="toast" hidden></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/script></script>
 <script src="app.js"></script>
 </body>
 </html>
