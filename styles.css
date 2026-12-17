@@ -102,8 +102,11 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 
 .check { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-weight: 600; }
 .check input { width: 26px; height: 26px; accent-color: var(--green); }
-.checkrow { margin-top: 16px; display: grid; gap: 10px; }
-.checkrow .check { margin-top: 0; }
+/* flag checkboxes: two per line, where Flowering sits */
+.checkgrid {
+  margin-top: 16px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.checkgrid .check { margin-top: 0; }
 
 details.native {
   margin-top: 14px; border: 1px dashed var(--line); border-radius: var(--radius);
@@ -204,8 +207,8 @@ html[data-theme="dark"] #btnFollowupFilter.on { background: #4a2c14; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
-/* map top: one flush element — bar (satellite + minimise) with the
-   draw panel below it when expanded */
+/* map top: one flush element — bar (satellite, locate, panel toggle)
+   with the draw panel below it when expanded */
 #mapTop {
   position: absolute; top: 0; left: 0; right: 0; z-index: 1000;
   pointer-events: none; /* taps pass through gaps to the map */
@@ -237,10 +240,6 @@ html[data-theme="dark"] #btnFollowupFilter.on { background: #4a2c14; }
 .vtx {
   width: 18px; height: 18px; border-radius: 50%;
   background: #1565c0; border: 2px solid #fff; box-shadow: 0 0 3px rgba(0,0,0,.5);
-}
-#btnLocate {
-  position: absolute; right: 12px;
-  bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 1000;
 }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--ink); }
 .leaflet-popup-content button {

@@ -42,7 +42,7 @@
       <button id="btnRepeatLast" type="button" class="btn">♻️ Repeat last entry</button>
       <p class="hint">Copies plant, treatment, size, area, count, density, health and flags
       from your previous record. Fresh date/time and a new GPS position.
-      Notes and photos are not copied.</p>
+      Photos are never copied — notes only if “Keep notes” is ticked under Notes.</p>
 
       <label for="fPlantSel">Invasive Plant</label>
       <select id="fPlantSel"></select>
@@ -91,8 +91,13 @@
         <select id="fMethod"></select>
       </div>
 
-      <div id="floweringWrap" hidden>
-        <label class="check"><input id="fFlowering" type="checkbox"> 🌸 Flowering</label>
+      <div class="checkgrid">
+        <div id="floweringWrap" hidden>
+          <label class="check"><input id="fFlowering" type="checkbox"> Flowering</label>
+        </div>
+        <label class="check"><input id="fFollowup" type="checkbox"> Follow-up</label>
+        <label class="check"><input id="fRemoved" type="checkbox"> Removed</label>
+        <label class="check"><input id="fFirewood" type="checkbox"> Fire-wood</label>
       </div>
 
       <div id="sizeWrap">
@@ -108,7 +113,7 @@
         <label for="fHealth">Health</label>
         <select id="fHealth">
           <option value="">Not recorded</option>
-          <option>All leaves are dark and glossy</option>
+          <option>All leaves look healthy</option>
           <option>Evidence of dying leaves</option>
           <option>Some leaves have brown patches</option>
           <option>Other</option>
@@ -158,6 +163,7 @@
 
       <label for="fNotes">Notes</label>
       <textarea id="fNotes" placeholder="Optional — herbicide, weather, habitat, substrate…"></textarea>
+      <label class="check"><input id="fKeepNotes" type="checkbox"> Keep notes when repeating</label>
 
       <label for="fPhoto">Photos (optional, up to 4)</label>
       <label class="btn" id="photoBtn" for="fPhoto">📷 Take / choose photo (0/4)</label>
@@ -168,12 +174,6 @@
         material the mushroom was growing on.
       </div>
       <div id="photoThumbs"></div>
-
-      <div class="checkrow">
-        <label class="check"><input id="fFollowup" type="checkbox"> Follow-up needed</label>
-        <label class="check"><input id="fRemoved" type="checkbox"> Removed</label>
-        <label class="check"><input id="fFirewood" type="checkbox"> Fire-wood</label>
-      </div>
 
       <button type="submit" class="btn primary">💾 Save record</button>
       <button id="btnCancelEdit" type="button" class="btn" hidden>Cancel editing</button>
@@ -206,7 +206,8 @@
     <div id="mapTop">
       <div id="mapTopBar">
         <button id="btnBase" class="mbtn" type="button" aria-label="Toggle satellite view">🛰️</button>
-        <button id="btnPanel" class="mbtn" type="button" aria-label="Show or hide draw menu" hidden>⌄</button>
+        <button id="btnLocate" class="mbtn" type="button" aria-label="Show my location">📍</button>
+        <button id="btnPanel" class="mbtn" type="button" aria-label="Show or hide draw menu">▴</button>
       </div>
       <div id="pickPanel" hidden>
         <div class="seg" id="segPick">
@@ -226,7 +227,6 @@
         </div>
       </div>
     </div>
-    <button id="btnLocate" class="btn small" type="button">📍</button>
   </section>
 
   <!-- Export / backup -->

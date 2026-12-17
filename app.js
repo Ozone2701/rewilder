@@ -33,6 +33,11 @@ const METHODS = [
 const UNITS = ['m²', 'acre', 'ha', 'm of hedge'];
 const M2_PER_ACRE = 4046.8564224;
 
+/* rename old stored health values so nothing displays stale text */
+const HEALTH_RENAME = {
+  'All leaves are dark and glossy': 'All leaves look healthy'
+};
+
 const NATIVE_TREES = [ // fixed list — the 27 native Irish trees
   'Alder', 'Alder buckthorn', 'Ash', 'Aspen', 'Bird cherry', 'Blackthorn',
   'Crab apple', 'Downy birch', 'Elder', 'Goat willow', 'Grey willow',
@@ -196,6 +201,7 @@ let formKind = 'invasive';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let pickMode = null;                   // null | 'point' | 'area' | 'line'
+let lastPickMode = 'point';            // remembered for sessions started from the map tab
 let pickMarker = null, vertexMarkers = [], pickPoly = null;
 
 /* ---------- Init ---------- */
@@ -243,6 +249,10 @@ async function init() {
   $('fAmount').addEventListener('input', () => { mapFilledAmount = false; });
   $('fUnit').addEventListener('change', recalcAmountForUnit);
   $('fHealth').addEventListener('change', updateHealthOther);
+  /* keep-notes preference persists across sessions */
+  $('fKeepNotes').addEventListener('change', e => {
+    localStorage.setItem('farm-keep-notes', e.target.checked ? '1' : '0');
+  });
   $('fPhoto').addEventListener('change', onPhotosPicked);
   $('photoThumbs').addEventListener('click', e => {
     const b = e.target.closest('button[data-i]');
@@ -275,7 +285,6 @@ async function init() {
   $('recordList').addEventListener('click', onListClick);
 
   /* map wiring */
-  $('btnLocate').addEventListener('click', locateOnMap);
   document.querySelectorAll('#segPick button').forEach(b =>
     b.addEventListener('click', () => setPickMode(b.dataset.mode)));
   $('btnUndoVertex').addEventListener('click', undoVertex);
@@ -321,9 +330,18 @@ function syncThemeIcon() {
   const dark = document.documentElement.dataset.theme === 'dark';
   $('btnTheme').textContent = dark ? '☀️' : '🌙';
 }
+/* the form reset wipes checkboxes — re-apply the saved preference */
+function syncKeepNotesBox() {
+  $('fKeepNotes').checked = (localStorage.getItem('farm-keep-notes') === '1');
+}
 
 async function refresh() {
   records = await dbAll();
+  /* migrate any records saved with the old health wording */
+  for (const r of records) {
+    const fixed = HEALTH_RENAME[r.health];
+    if (fixed) { r.health = fixed; await dbPut(r); }
+  }
   $('storageNote').textContent =
     `${records.length} record${records.length === 1 ? '' : 's'} saved on this device only`;
   renderList();
@@ -457,7 +475,8 @@ function clearSpeciesKind() {
 function updateMethodVisibility() {
   $('methodWrap').hidden = (formKind !== 'invasive');
 }
-/* flowering: everything except fungi */
+/* flowering: everything except fungi (its grid cell hides; the other
+   three flag boxes remain for every category) */
 function updateFloweringVisibility() {
   $('floweringWrap').hidden = (formKind === 'fungi');
 }
@@ -656,7 +675,9 @@ function repeatLast() {
   $('fFollowup').checked = !!last.followup;
   $('fRemoved').checked = !!last.removed;
   $('fFirewood').checked = !!last.firewood;
-  /* notes, photos, shape and location intentionally not copied */
+  /* notes copied only when "Keep notes when repeating" is ticked;
+     photos, shape and location are never copied */
+  if ($('fKeepNotes').checked) $('fNotes').value = last.notes || '';
   toast('Copied from your last record — getting fresh GPS…');
   useGPS();
 }
@@ -746,6 +767,7 @@ function resetForm() {
   $('formTitle').hidden = true;   // no heading for new records
   $('formTitle').textContent = '';
   $('recordForm').reset();
+  syncKeepNotesBox();             // restore the keep-notes preference
   $('fDatetime').value = nowForInput();
   $('fPlantSel').hidden = false;
   $('fPlantSel').value = DEFAULT_PLANT;
@@ -862,7 +884,7 @@ function onListClick(e) {
 
 function flagText(r) {
   const f = [];
-  if (r.followup) f.push('Follow-up needed');
+  if (r.followup) f.push('Follow-up');
   if (r.removed) f.push('Removed');
   if (r.firewood) f.push('Fire-wood');
   return f.length ? esc(f.join(', ')) : '—';
@@ -1053,13 +1075,23 @@ function popupHTML(r) {
   </div>`;
 }
 
-/* picking / drawing — panel lives in #mapTop, flush with the screen top */
-function pickOnMap() {
+/* picking / drawing — panel lives in #mapTop, flush with the screen top.
+   The ⌄ button is always visible on the map tab: with no session running
+   it starts one, otherwise it collapses/expands the panel. */
+function pickOnMap() { // called from the form's Pick / draw button
   showTab('map');
-  $('btnPanel').hidden = false;
-  $('btnPanel').textContent = '⌄';
-  $('pickPanel').hidden = false;
+  startPickSession();
+}
+function togglePickPanel() {
+  if (!pickMode) { startPickSession(); return; }
+  const willShow = $('pickPanel').hidden;
+  $('pickPanel').hidden = !willShow;
+  $('btnPanel').textContent = willShow ? '⌄' : '▴';
+}
+function startPickSession() {
   clearTempPick();
+  $('pickPanel').hidden = false;
+  $('btnPanel').textContent = '⌄';
   if (draftPoly && draftPoly.length >= 3) {
     setPickMode('area');
     for (const p of draftPoly) addVertex(L.latLng(p[0], p[1]));
@@ -1069,21 +1101,16 @@ function pickOnMap() {
     for (const p of draftLine) addVertex(L.latLng(p[0], p[1]));
     map.fitBounds(L.latLngBounds(draftLine.map(p => [p[0], p[1]])).pad(0.3));
   } else {
-    setPickMode('point');
-    if (draftLoc.lat != null) {
+    setPickMode(lastPickMode || 'point');
+    if ((lastPickMode || 'point') === 'point' && draftLoc.lat != null) {
       placePointMarker(L.latLng(draftLoc.lat, draftLoc.lon));
       map.setView([draftLoc.lat, draftLoc.lon], Math.max(map.getZoom(), 16));
     }
   }
 }
-function togglePickPanel() {
-  if (!pickMode) return;
-  const show = $('pickPanel').hidden;
-  $('pickPanel').hidden = !show;
-  $('btnPanel').textContent = show ? '⌄' : '▴';
-}
 function setPickMode(m) {
   pickMode = m;
+  lastPickMode = m;
   document.querySelectorAll('#segPick button').forEach(x =>
     x.classList.toggle('active', x.dataset.mode === m));
   $('areaTools').hidden = (m === 'point');
@@ -1192,14 +1219,14 @@ function confirmPick() {
   }
   clearTempPick();
   pickMode = null;
-  $('btnPanel').hidden = true;
   $('pickPanel').hidden = true;
+  $('btnPanel').textContent = '▴';
   showTab('add');
 }
 function cancelPick() {
   pickMode = null;
-  $('btnPanel').hidden = true;
   $('pickPanel').hidden = true;
+  $('btnPanel').textContent = '▴';
   clearTempPick();
 }
 function locateOnMap() {
@@ -1359,6 +1386,7 @@ async function importBackup(e) {
     clean.photos = Array.isArray(r.photos) ? r.photos
       : (r.photo ? [r.photo] : []);
     delete clean.photo;
+    if (HEALTH_RENAME[clean.health]) clean.health = HEALTH_RENAME[clean.health];
     clean.updatedAt = new Date().toISOString();
     await dbPut(clean);
     exists ? updated++ : added++;
