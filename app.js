@@ -82,15 +82,19 @@ const FOLLOWUP_STROKE = '#d84315'; // orange ring for follow-up records
 const KINDS = Object.keys(CAT_META);
 const MAX_PHOTOS = 4;
 
-/* red "you are here" dot for the GPS pin — distinct from record markers
-   and drawing dots */
-const LOC_PIN_STYLE =
-  'width:18px;height:18px;border-radius:50%;background:#d32f2f;' +
-  'border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.5)';
-const LOC_PIN_ICON = () => L.divIcon({
-  className: '', html: `<div style="${LOC_PIN_STYLE}"></div>`,
-  iconSize: [24, 24], iconAnchor: [12, 12]
-});
+/* pin icons (v16): teardrop shape — blue = placed by tapping or an
+   existing location, red = fresh GPS fix */
+const PIN_BLUE = '#1565c0', PIN_RED = '#d32f2f';
+function pinIcon(color) {
+  return L.divIcon({
+    className: '',
+    html: `<svg width="28" height="40" viewBox="0 0 28 40" xmlns="http://www.w3.org/2000/svg">` +
+          `<path d="M14 1C6.8 1 1 6.8 1 14c0 9.6 13 25 13 25s13-15.4 13-25C27 6.8 21.2 1 14 1z" ` +
+          `fill="${color}" stroke="#ffffff" stroke-width="2"/>` +
+          `<circle cx="14" cy="14" r="4.5" fill="#ffffff"/></svg>`,
+    iconSize: [28, 40], iconAnchor: [14, 39], popupAnchor: [0, -36]
+  });
+}
 
 /* ---------- Small helpers ---------- */
 const $ = (id) => document.getElementById(id);
@@ -213,10 +217,12 @@ let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let pickMode = null;                   // null | 'point' | 'area' | 'line'
 let lastPickMode = 'point';            // remembered for sessions started from the map tab
 let pickMarker = null, vertexMarkers = [], pickPoly = null;
-/* GPS pin on the map (v15) */
-let locPin = null;                     // the "you are here" dot (null until 2nd tap)
+/* GPS pin (v16) */
 let locCentered = false;               // true after the first centring tap
 let locBusy = false;                   // ignore taps while a fix is in flight
+let pinGps = { flag: false, acc: null }; // point pin is an untouched GPS fix?
+let formPin = null;                    // standing pin showing the form's point location
+let formPinStash = null;               // formPin hidden while a session is open
 
 /* ---------- Init ---------- */
 async function init() {
@@ -564,6 +570,7 @@ function clearDraftLocation() {
   drawn = null;
   if (mapFilledAmount) $('fAmount').value = ''; // remove the map-calculated size
   mapFilledAmount = false;
+  if (map) removeFormPin(); // the standing pin mirrored the removed location
   showLocStatus();
 }
 function showLocStatus() {
@@ -600,16 +607,27 @@ function useGPS() {
     toast('GPS needs a secure (HTTPS) page — pick on the map instead for now.');
     return;
   }
+  /* cancel any open pick session — this GPS fix replaces the draft location */
+  if (pickMode) {
+    clearTempPick();
+    pickMode = null;
+    $('pickPanel').hidden = true;
+    $('btnPanel').textContent = '▴';
+  }
+  locCentered = false;
+  removeFormPin();
   $('btnGPS').disabled = true; $('btnGPS').textContent = 'Locating…';
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       $('btnGPS').disabled = false; $('btnGPS').textContent = '📍 Use GPS';
+      const acc = Math.round(pos.coords.accuracy);
       draftPoly = null;
       draftLine = null;
       drawn = null;
       if (mapFilledAmount) $('fAmount').value = '';
       mapFilledAmount = false;
-      setDraftLoc(pos.coords.latitude, pos.coords.longitude, Math.round(pos.coords.accuracy), 'gps');
+      setDraftLoc(pos.coords.latitude, pos.coords.longitude, acc, 'gps');
+      setFormPin(pos.coords.latitude, pos.coords.longitude, true, acc);
       toast('Location captured.');
     },
     (err) => {
@@ -1041,7 +1059,7 @@ function toggleBase() {
 }
 function onMapClick(e) {
   if (!pickMode) return;
-  if (pickMode === 'point') placePointMarker(e.latlng);
+  if (pickMode === 'point') placePointMarker(e.latlng, null);
   else if (pickMode === 'area') addVertex(e.latlng);
   else if (pickMode === 'line') addVertex(e.latlng);
 }
@@ -1090,6 +1108,21 @@ function popupHTML(r) {
   </div>`;
 }
 
+/* standing pin: mirrors the form's current point location on the map */
+function setFormPin(lat, lng, gps, acc) {
+  if (!map) return; // map not opened yet — nothing to draw on
+  const icon = pinIcon(gps ? PIN_RED : PIN_BLUE);
+  if (!formPin) formPin = L.marker([lat, lng], { icon, interactive: false }).addTo(map);
+  else { formPin.setLatLng([lat, lng]); formPin.setIcon(icon); }
+}
+function removeFormPin() { // also discards a stashed pin
+  if (formPin) { map.removeLayer(formPin); formPin = null; }
+  if (formPinStash) { map.removeLayer(formPinStash); formPinStash = null; }
+}
+function stashFormPin() { // hide while a session is open; restored on cancel
+  if (formPin) { formPinStash = formPin; formPin = null; }
+}
+
 /* picking / drawing — panel lives in #mapTop, flush with the screen top.
    The ⌄ button is always visible on the map tab: with no session running
    it starts one, otherwise it collapses/expands the panel. */
@@ -1105,6 +1138,7 @@ function togglePickPanel() {
 }
 function startPickSession() {
   clearTempPick();
+  stashFormPin();
   $('pickPanel').hidden = false;
   $('btnPanel').textContent = '⌄';
   if (draftPoly && draftPoly.length >= 3) {
@@ -1118,7 +1152,10 @@ function startPickSession() {
   } else {
     setPickMode(lastPickMode || 'point');
     if ((lastPickMode || 'point') === 'point' && draftLoc.lat != null) {
-      placePointMarker(L.latLng(draftLoc.lat, draftLoc.lon));
+      /* pre-place a pin at the existing location; inherit its source so
+         confirming without moving keeps GPS source and accuracy */
+      placePointMarker(L.latLng(draftLoc.lat, draftLoc.lon),
+        draftLoc.src === 'gps' ? draftLoc.acc : null);
       map.setView([draftLoc.lat, draftLoc.lon], Math.max(map.getZoom(), 16));
     }
   }
@@ -1137,10 +1174,23 @@ function setPickMode(m) {
     : m === 'line' ? '✓ Use this line' : '✓ Use this location';
   clearTempPick();
 }
-function placePointMarker(latlng) {
-  if (!pickMarker) pickMarker = L.marker(latlng, { draggable: true }).addTo(map);
-  else pickMarker.setLatLng(latlng);
-  pickMarker.bindPopup('Drag to adjust, then tap “Use this location”.').openPopup();
+function placePointMarker(latlng, gpsAcc = null) {
+  const gps = gpsAcc != null;
+  if (!pickMarker) {
+    pickMarker = L.marker(latlng, { draggable: true, icon: pinIcon(gps ? PIN_RED : PIN_BLUE) }).addTo(map);
+    pickMarker.on('dragend', () => {
+      /* dragging demotes a GPS fix to picked-on-map */
+      pinGps = { flag: false, acc: null };
+      pickMarker.setIcon(pinIcon(PIN_BLUE));
+    });
+  } else {
+    pickMarker.setLatLng(latlng);
+    pickMarker.setIcon(pinIcon(gps ? PIN_RED : PIN_BLUE));
+  }
+  pinGps = { flag: gps, acc: gps ? gpsAcc : null };
+  pickMarker.bindPopup(gps
+    ? 'Fresh GPS fix — drag to adjust, then tap “Use this location”.'
+    : 'Drag to adjust, then tap “Use this location”.').openPopup();
 }
 function addVertex(latlng) {
   const m = L.marker(latlng, {
@@ -1207,6 +1257,7 @@ function confirmPick() {
     mapFilledAmount = true;
     $('fAmount').value = m2 < 10000 ? Math.round(m2) : +(m2 / 10000).toFixed(2);
     $('fUnit').value = m2 < 10000 ? 'm²' : 'ha';
+    removeFormPin(); // the area is the location now — no point pin
     showLocStatus();
     toast(`Area set: ${fmtArea(m2)} — now add count & density.`);
   } else if (pickMode === 'line') {
@@ -1220,6 +1271,7 @@ function confirmPick() {
     mapFilledAmount = true;
     $('fAmount').value = Math.round(len);
     $('fUnit').value = 'm of hedge';
+    removeFormPin(); // the line is the location now — no point pin
     showLocStatus();
     toast(`Hedge length set: ${fmtLen(len)} — now add count & density.`);
   } else {
@@ -1230,25 +1282,41 @@ function confirmPick() {
     drawn = null;
     if (mapFilledAmount) $('fAmount').value = '';
     mapFilledAmount = false;
-    setDraftLoc(p.lat, p.lng, null, 'map');
+    if (pinGps.flag) {
+      setDraftLoc(p.lat, p.lng, pinGps.acc, 'gps');
+      toast(`Location set from GPS (±${pinGps.acc} m).`);
+    } else {
+      setDraftLoc(p.lat, p.lng, null, 'map');
+      toast('Location set (picked on map).');
+    }
+    removeFormPin();
+    setFormPin(p.lat, p.lng, pinGps.flag, pinGps.acc);
   }
   clearTempPick();
   pickMode = null;
+  locCentered = false;
   $('pickPanel').hidden = true;
   $('btnPanel').textContent = '▴';
   showTab('add');
 }
 function cancelPick() {
   pickMode = null;
+  locCentered = false;
   $('pickPanel').hidden = true;
   $('btnPanel').textContent = '▴';
   clearTempPick();
+  if (formPinStash) { // restore the standing pin — form location unchanged
+    formPin = formPinStash;
+    map.addLayer(formPin);
+    formPinStash = null;
+  }
 }
 
-/* GPS pin (v15): 1st tap centres on the fix; 2nd tap drops a red
-   "you are here" dot at a fresh fix; further taps move it. The pin is
-   visual only — it never sets a record location — and it is added
-   directly to the map (not markerLayer) so a records refresh keeps it. */
+/* GPS pin (v16): 1st tap centres on the fix; 2nd tap starts a point
+   session with a red pin at a fresh fix; the panel's "✓ Use this
+   location" confirms it into the form. Dragging the pin demotes it to
+   picked-on-map (blue). Tapping 📍 during an area/line drawing only
+   centres, with a warning — never destroys the drawing. */
 function locateOnMap() {
   if (!window.isSecureContext) { toast('GPS needs HTTPS — see the testing notes.'); return; }
   if (!('geolocation' in navigator)) { toast('Location not supported.'); return; }
@@ -1260,21 +1328,37 @@ function locateOnMap() {
       locBusy = false;
       const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
       const acc = Math.round(pos.coords.accuracy);
-      if (!locCentered) {
+      if (pickMode && pickMode !== 'point') {
+        map.setView(ll, 17);
+        toast('⚠ Finish the current drawing first — GPS pin not dropped.');
+        return;
+      }
+      if (!locCentered && !pickMode) {
         /* first tap: centre only */
         locCentered = true;
         map.setView(ll, 17);
-        toast(`Centred on your location (±${acc} m) — tap again to drop a pin.`);
-      } else if (!locPin) {
-        /* second tap: drop the pin */
-        locPin = L.marker(ll, { icon: LOC_PIN_ICON() }).addTo(map);
+        toast(`Centred on your location (±${acc} m) — tap 📍 again to drop a GPS pin.`);
+        return;
+      }
+      if (!pickMode) {
+        /* second tap: start a point session with the pin already placed */
+        clearTempPick();
+        removeFormPin();
+        setPickMode('point');
+        $('pickPanel').hidden = false;
+        $('btnPanel').textContent = '⌄';
+        placePointMarker(ll, acc);
+        $('pickHint').textContent =
+          'Red pin = fresh GPS fix. Drag to adjust, then ✓ Use this location.';
         map.setView(ll, Math.max(map.getZoom(), 16));
-        toast(`Pin dropped at your GPS position (±${acc} m).`);
+        toast(`GPS pin dropped (±${acc} m) — drag to adjust, then tap ✓ Use this location.`);
       } else {
-        /* later taps: fresh fix, move the pin */
-        locPin.setLatLng(ll);
+        /* point session open: place or move the pin at a fresh fix */
+        placePointMarker(ll, acc);
+        $('pickHint').textContent =
+          'Red pin = fresh GPS fix. Drag to adjust, then ✓ Use this location.';
         map.setView(ll, Math.max(map.getZoom(), 16));
-        toast(`Pin moved to your current position (±${acc} m).`);
+        toast(`GPS pin moved to fresh fix (±${acc} m).`);
       }
     },
     (err) => {
