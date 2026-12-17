@@ -353,25 +353,60 @@ async function detectTownland() {
   if (!navigator.onLine) { toast('Townland lookup needs internet — or type it manually.'); return; }
   $('btnDetect').disabled = true; $('btnDetect').textContent = 'Locating…';
   navigator.geolocation.getCurrentPosition(async (pos) => {
+    const lat = pos.coords.latitude, lon = pos.coords.longitude;
+    let name = null, note = '';
     try {
-      const r = await fetch(
-        `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
-        `&lat=${pos.coords.latitude}&lon=${pos.coords.longitude}` +
-        `&zoom=14&addressdetails=1`);
-      const data = await r.json();
-      const a = data.address || {};
-      const name = a.townland || a.hamlet || a.village || a.suburb ||
-                   a.neighbourhood || a.town || a.city_district || '';
-      if (name) {
-        $('fTownland').value = name;
-        localStorage.setItem('farm-townland', name);
-        updateChip();
-        toast('Townland set: ' + name);
-      } else {
-        toast('No townland found there yet — type it manually.');
-      }
-    } catch {
-      toast('Lookup failed — check internet, or type it manually.');
+      /* 1) the townland boundary polygon containing this point */
+      const q1 = `[out:json][timeout:25];is_in(${lat},${lon})->.a;` +
+        `(way.a["locality"="townland"];relation.a["locality"="townland"];` +
+        `way.a["place"="townland"];relation.a["place"="townland"];);out tags;`;
+      const r1 = await fetch('https://overpass-api.de/api/interpreter?data=' +
+        encodeURIComponent(q1));
+      const d1 = await r1.json();
+      const hit = (d1.elements || []).find(e => e.tags && e.tags.name);
+      if (hit) name = hit.tags.name;
+    } catch { /* try the next method */ }
+    if (!name) {
+      try {
+        /* 2) nearest townland point within 5 km */
+        const q2 = `[out:json][timeout:25];` +
+          `node(around:5000,${lat},${lon})["place"="townland"];out body qt;`;
+        const r2 = await fetch('https://overpass-api.de/api/interpreter?data=' +
+          encodeURIComponent(q2));
+        const d2 = await r2.json();
+        let best = null, bestD = Infinity;
+        for (const n of (d2.elements || [])) {
+          if (n.lat == null || !n.tags || !n.tags.name) continue;
+          const d = distM({ lat, lng: lon }, { lat: n.lat, lng: n.lon });
+          if (d < bestD) { bestD = d; best = n; }
+        }
+        if (best) {
+          name = best.tags.name;
+          note = `nearest mapped townland, ${Math.round(bestD)} m away`;
+        }
+      } catch { /* fall through */ }
+    }
+    if (!name) {
+      /* 3) last resort: nearest settlement — may be a village */
+      try {
+        const r3 = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2` +
+          `&lat=${lat}&lon=${lon}&zoom=14&addressdetails=1`);
+        const d3 = await r3.json();
+        const a = d3.address || {};
+        name = a.townland || a.hamlet || a.village || a.suburb ||
+               a.neighbourhood || a.town || a.city_district || '';
+        if (name) note = 'townland not mapped in OSM here — nearest settlement';
+      } catch { /* nothing found */ }
+    }
+    if (name) {
+      $('fTownland').value = name;
+      localStorage.setItem('farm-townland', name);
+      updateChip();
+      toast(note ? `Set to “${name}” — ${note}. Edit if you prefer.`
+                 : 'Townland set: ' + name);
+    } else {
+      toast('No townland found — type it manually.');
     }
     $('btnDetect').disabled = false; $('btnDetect').textContent = '📍 Detect from GPS';
   }, (err) => {
