@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v17)
+   Rewilder — app.js (v19)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    ===================================================================== */
@@ -70,7 +70,6 @@ const CAT_META = {
   wildflower: { emoji: '🌸', label: 'Wildflower' },
   fungi:      { emoji: '🍄', label: 'Fungi' }
 };
-/* pastel fills with deeper ring of the same hue (v17) */
 const CAT_STYLE = {
   invasive:   { stroke: '#5b87ad', fill: '#aecde9' },
   native:     { stroke: '#5d8f60', fill: '#b7d6b2' },
@@ -93,6 +92,32 @@ function pinIcon(color) {
           `<circle cx="14" cy="14" r="4.5" fill="#ffffff"/></svg>`,
     iconSize: [28, 40], iconAnchor: [14, 39], popupAnchor: [0, -36]
   });
+}
+
+/* Overpass endpoints tried in order (v19) — the public main server is
+   often busy, so failover keeps townland lookups working */
+const OVERPASS_SERVERS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+];
+async function overpassQuery(ql) {
+  let lastErr = null;
+  for (const base of OVERPASS_SERVERS) {
+    try {
+      const r = await fetch(base + '?data=' + encodeURIComponent(ql));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const d = await r.json();
+      /* some mirrors answer HTTP 200 with an embedded error — treat as
+         a server failure and try the next mirror */
+      if (!d || d.error ||
+          /runtime error|server ran out|out of memory/i.test(d.remark || ''))
+        throw new Error('server error');
+      return d;
+    } catch (e) { lastErr = e; }
+  }
+  throw lastErr || new Error('all Overpass servers failed');
 }
 
 /* ---------- Small helpers ---------- */
@@ -208,7 +233,7 @@ let draftSize = '', draftDensity = '', draftCountType = 'approx';
 let formKind = 'invasive';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
-let locMap = null, locLayer = null;    // mini preview map on Log work
+let locMap = null, locLayer = null;
 let pickMode = null;
 let lastPickMode = 'point';
 let pickMarker = null, vertexMarkers = [], pickPoly = null;
@@ -315,7 +340,6 @@ async function init() {
     b.addEventListener('click', () => showTab(b.dataset.tab)));
   $('viewModal').addEventListener('click', e => { if (e.target === $('viewModal')) closeModal(); });
 
-  /* online / offline note lives on Settings now; badge removed from header */
   if ('serviceWorker' in navigator &&
       (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
@@ -324,7 +348,7 @@ async function init() {
   await refresh();
   resetForm();
   updateChip();
-  showTab('map'); // map-first (v17)
+  showTab('map');
 }
 document.addEventListener('DOMContentLoaded', init);
 
@@ -347,6 +371,13 @@ function onTownlandTyped() {
   localStorage.setItem('farm-townland', $('fTownland').value.trim());
   updateChip();
 }
+
+/* ---------- Townland detection (v19) ----------
+   1. Overpass: the townland boundary polygon containing the GPS point.
+   2. Overpass: nearest townland point within 5 km.
+   3. Nominatim nearest settlement — ONLY when Overpass genuinely
+      answered "nothing here"; if the Overpass services themselves
+      failed, we say so and change nothing. */
 async function detectTownland() {
   if (!window.isSecureContext) { toast('GPS needs a secure (HTTPS) page.'); return; }
   if (!('geolocation' in navigator)) { toast('Location not supported.'); return; }
@@ -354,26 +385,22 @@ async function detectTownland() {
   $('btnDetect').disabled = true; $('btnDetect').textContent = 'Locating…';
   navigator.geolocation.getCurrentPosition(async (pos) => {
     const lat = pos.coords.latitude, lon = pos.coords.longitude;
-    let name = null, note = '';
+    let name = null, note = '', overpassFailed = false;
     try {
-      /* 1) the townland boundary polygon containing this point */
-      const q1 = `[out:json][timeout:25];is_in(${lat},${lon})->.a;` +
+      /* 1) the containing townland boundary */
+      const q1 = `[out:json][timeout:20];is_in(${lat},${lon})->.a;` +
         `(way.a["locality"="townland"];relation.a["locality"="townland"];` +
         `way.a["place"="townland"];relation.a["place"="townland"];);out tags;`;
-      const r1 = await fetch('https://overpass-api.de/api/interpreter?data=' +
-        encodeURIComponent(q1));
-      const d1 = await r1.json();
+      const d1 = await overpassQuery(q1);
       const hit = (d1.elements || []).find(e => e.tags && e.tags.name);
       if (hit) name = hit.tags.name;
-    } catch { /* try the next method */ }
-    if (!name) {
+    } catch { overpassFailed = true; }
+    if (!name && !overpassFailed) {
       try {
         /* 2) nearest townland point within 5 km */
-        const q2 = `[out:json][timeout:25];` +
+        const q2 = `[out:json][timeout:20];` +
           `node(around:5000,${lat},${lon})["place"="townland"];out body qt;`;
-        const r2 = await fetch('https://overpass-api.de/api/interpreter?data=' +
-          encodeURIComponent(q2));
-        const d2 = await r2.json();
+        const d2 = await overpassQuery(q2);
         let best = null, bestD = Infinity;
         for (const n of (d2.elements || [])) {
           if (n.lat == null || !n.tags || !n.tags.name) continue;
@@ -384,9 +411,9 @@ async function detectTownland() {
           name = best.tags.name;
           note = `nearest mapped townland, ${Math.round(bestD)} m away`;
         }
-      } catch { /* fall through */ }
+      } catch { overpassFailed = true; }
     }
-    if (!name) {
+    if (!name && !overpassFailed) {
       /* 3) last resort: nearest settlement — may be a village */
       try {
         const r3 = await fetch(
@@ -405,6 +432,9 @@ async function detectTownland() {
       updateChip();
       toast(note ? `Set to “${name}” — ${note}. Edit if you prefer.`
                  : 'Townland set: ' + name);
+    } else if (overpassFailed) {
+      /* servers failed — do NOT pretend the townland is unmapped */
+      toast('Townland lookup service is busy right now — please try again in a minute.');
     } else {
       toast('No townland found — type it manually.');
     }
@@ -657,11 +687,8 @@ function updateLocPreview() {
       { icon: pinIcon(gps ? PIN_RED : PIN_BLUE), interactive: false }).addTo(locLayer);
     bounds = L.latLngBounds([[draftLoc.lat, draftLoc.lon]]);
   }
-  if (bounds) {
-    locMap.fitBounds(bounds.pad(0.35), { animate: false });
-  } else {
-    locMap.setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], 15, { animate: false });
-  }
+  if (bounds) locMap.fitBounds(bounds.pad(0.35), { animate: false });
+  else locMap.setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], 15, { animate: false });
   setTimeout(() => locMap.invalidateSize(), 30);
 }
 
@@ -768,7 +795,6 @@ function repeatLast() {
   $('fFollowup').checked = !!last.followup;
   updateFollowDateVisibility();
   if (last.followup) $('fFollowDate').value = last.followDate || '';
-  $('fFollowup').checked = !!last.followup;
   $('fRemoved').checked = !!last.removed;
   $('fFirewood').checked = !!last.firewood;
   if ($('fKeepNotes').checked) $('fNotes').value = last.notes || '';
