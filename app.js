@@ -10,7 +10,7 @@ const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 }; // ← fallback view
 const MAP_LAST_ZOOM = 16;
 const MAP_MAX_ZOOM = 22;
 const MAP_NATIVE_ZOOM = 19;
-const PREVIEW_POINT_M = 50;   // mini-map span for a point location
+const PREVIEW_POINT_M = 100;   // mini-map span for a point location
 const DEFAULT_PLANT = 'Rhododendron ponticum';
 
 const COMMON_PLANTS = [
@@ -617,9 +617,13 @@ function setDraftLoc(lat, lon, acc, src) {
 }
 function ensureLocPreview() {
   if (locMap || !$('locPreview')) return;
+  /* fully static preview: no panning/zooming, so page scrolling
+     never drags the mini map around */
   locMap = L.map('locPreview', {
-    zoomControl: false, attributionControl: true, dragging: true,
-    scrollWheelZoom: false, doubleClickZoom: true, touchZoom: true
+    zoomControl: false, attributionControl: true,
+    dragging: false, touchZoom: false, doubleClickZoom: false,
+    scrollWheelZoom: false, boxZoom: false, keyboard: false,
+    tap: false
   }).setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], 15);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
