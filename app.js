@@ -266,6 +266,10 @@ async function init() {
 
   /* form wiring */
   $('recordForm').addEventListener('submit', saveRecord);
+  $('btnSaveFab').addEventListener('click', (e) => {
+    e.preventDefault();
+    saveRecord(e);
+  });
   $('fPlantSel').addEventListener('change', () => {
     syncPlantOtherVisibility();
     updateSizeVisibility();
