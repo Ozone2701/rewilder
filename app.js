@@ -82,6 +82,16 @@ const FOLLOWUP_STROKE = '#d84315'; // orange ring for follow-up records
 const KINDS = Object.keys(CAT_META);
 const MAX_PHOTOS = 4;
 
+/* red "you are here" dot for the GPS pin — distinct from record markers
+   and drawing dots */
+const LOC_PIN_STYLE =
+  'width:18px;height:18px;border-radius:50%;background:#d32f2f;' +
+  'border:3px solid #fff;box-shadow:0 0 6px rgba(0,0,0,.5)';
+const LOC_PIN_ICON = () => L.divIcon({
+  className: '', html: `<div style="${LOC_PIN_STYLE}"></div>`,
+  iconSize: [24, 24], iconAnchor: [12, 12]
+});
+
 /* ---------- Small helpers ---------- */
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
@@ -203,6 +213,10 @@ let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let pickMode = null;                   // null | 'point' | 'area' | 'line'
 let lastPickMode = 'point';            // remembered for sessions started from the map tab
 let pickMarker = null, vertexMarkers = [], pickPoly = null;
+/* GPS pin on the map (v15) */
+let locPin = null;                     // the "you are here" dot (null until 2nd tap)
+let locCentered = false;               // true after the first centring tap
+let locBusy = false;                   // ignore taps while a fix is in flight
 
 /* ---------- Init ---------- */
 async function init() {
@@ -285,8 +299,6 @@ async function init() {
   $('recordList').addEventListener('click', onListClick);
 
   /* map wiring */
-  /* v13 fix: the locate handler was lost when the button moved into the
-     top bar in v11 — re-attach it */
   $('btnLocate').addEventListener('click', locateOnMap);
   document.querySelectorAll('#segPick button').forEach(b =>
     b.addEventListener('click', () => setPickMode(b.dataset.mode)));
@@ -1232,13 +1244,43 @@ function cancelPick() {
   $('btnPanel').textContent = '▴';
   clearTempPick();
 }
+
+/* GPS pin (v15): 1st tap centres on the fix; 2nd tap drops a red
+   "you are here" dot at a fresh fix; further taps move it. The pin is
+   visual only — it never sets a record location — and it is added
+   directly to the map (not markerLayer) so a records refresh keeps it. */
 function locateOnMap() {
   if (!window.isSecureContext) { toast('GPS needs HTTPS — see the testing notes.'); return; }
   if (!('geolocation' in navigator)) { toast('Location not supported.'); return; }
+  if (locBusy) return;
+  locBusy = true;
   toast('Locating…');
   navigator.geolocation.getCurrentPosition(
-    pos => map.setView([pos.coords.latitude, pos.coords.longitude], 17),
-    err => toast('Could not get GPS: ' + err.message),
+    (pos) => {
+      locBusy = false;
+      const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      const acc = Math.round(pos.coords.accuracy);
+      if (!locCentered) {
+        /* first tap: centre only */
+        locCentered = true;
+        map.setView(ll, 17);
+        toast(`Centred on your location (±${acc} m) — tap again to drop a pin.`);
+      } else if (!locPin) {
+        /* second tap: drop the pin */
+        locPin = L.marker(ll, { icon: LOC_PIN_ICON() }).addTo(map);
+        map.setView(ll, Math.max(map.getZoom(), 16));
+        toast(`Pin dropped at your GPS position (±${acc} m).`);
+      } else {
+        /* later taps: fresh fix, move the pin */
+        locPin.setLatLng(ll);
+        map.setView(ll, Math.max(map.getZoom(), 16));
+        toast(`Pin moved to your current position (±${acc} m).`);
+      }
+    },
+    (err) => {
+      locBusy = false;
+      toast('Could not get GPS: ' + err.message);
+    },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
 }
