@@ -285,6 +285,9 @@ async function init() {
   $('recordList').addEventListener('click', onListClick);
 
   /* map wiring */
+  /* v13 fix: the locate handler was lost when the button moved into the
+     top bar in v11 — re-attach it */
+  $('btnLocate').addEventListener('click', locateOnMap);
   document.querySelectorAll('#segPick button').forEach(b =>
     b.addEventListener('click', () => setPickMode(b.dataset.mode)));
   $('btnUndoVertex').addEventListener('click', undoVertex);
