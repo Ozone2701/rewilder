@@ -29,14 +29,16 @@
   </div>
   <div class="hdr-right">
     <button id="hdrChip" class="chip-mini" type="button" hidden></button>
-    <button id="btnTheme" class="iconbtn" type="button" aria-label="Switch light/dark">🌙</button>
+    <button id="btnTheme" class="iconbtn" type="button" aria-label="Switch light/dark">
+      <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+    </button>
   </div>
 </header>
 
 <main>
 
   <!-- MAP -->
-  <section id="view-map" class="view">
+  <section id="view-map" class="view active">
     <div id="map" aria-label="Map of records (OpenStreetMap / Esri imagery)"></div>
     <div id="mapOver">
       <div id="chipsMap" class="chips">
@@ -45,51 +47,52 @@
         <button type="button" data-kind="trees" class="mchip">Trees</button>
         <button type="button" data-kind="wildflower" class="mchip">Flowers</button>
         <button type="button" data-kind="fungi" class="mchip">Fungi</button>
+        <button type="button" data-kind="lichen" class="mchip">Lichen</button>
         <button type="button" id="mapFollowChip" class="mchip">Follow-up</button>
       </div>
       <div id="pickPanel" hidden>
         <div class="seg" id="segPick">
-          <button type="button" data-mode="point" class="active">📍 Point</button>
-          <button type="button" data-mode="area">📐 Area</button>
-          <button type="button" data-mode="line">📏 Hedge</button>
+          <button type="button" data-mode="point" class="active">Point</button>
+          <button type="button" data-mode="area">Area</button>
+          <button type="button" data-mode="line">Hedge</button>
         </div>
         <div id="pickHint">Tap the map to place the point.</div>
         <div id="areaReadout" class="hint" hidden></div>
         <div class="btnrow" id="areaTools" hidden>
-          <button id="btnUndoVertex" type="button" class="btn">↩️ Undo</button>
-          <button id="btnClearShape" type="button" class="btn">🗑️ Clear</button>
+          <button id="btnUndoVertex" type="button" class="btn">Undo</button>
+          <button id="btnClearShape" type="button" class="btn">Clear</button>
         </div>
         <div class="btnrow">
-          <button id="btnPickDone" type="button" class="btn primary">✓ Use this location</button>
+          <button id="btnPickDone" type="button" class="btn primary">Use this location</button>
           <button id="btnPickCancel" type="button" class="btn">Cancel</button>
         </div>
       </div>
     </div>
     <div id="mapBtns">
-      <button id="btnBase" class="mbtn" type="button" aria-label="Toggle satellite view">🛰️</button>
-      <button id="btnLocate" class="mbtn" type="button" aria-label="Locate me">📍</button>
+      <button id="btnBase" class="mbtn" type="button" aria-label="Toggle satellite view">
+        <svg viewBox="0 0 24 24" class="i"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      </button>
+      <button id="btnLocate" class="mbtn" type="button" aria-label="Locate me">
+        <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><circle cx="12" cy="12" r="2.5"/></svg>
+      </button>
     </div>
-    <button id="btnLogWork" type="button">➕ Log work</button>
+    <button id="btnLogWork" type="button">
+      <svg viewBox="0 0 24 24" class="i"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      Log work
+    </button>
   </section>
 
-  <!-- LOG WORK -->
-  <section id="view-add" class="view">
-    <h2 id="formTitle" hidden></h2>
+  <!-- LOG WORK (shared form; three pages: invasives / trees & plants / fungi) -->
+  <section id="view-log" class="view">
     <form id="recordForm" novalidate>
-      <button id="btnRepeatLast" type="button" class="btn">♻️ Repeat last entry</button>
+      <button id="btnRepeatLast" type="button" class="btn">
+        <svg viewBox="0 0 24 24" class="i btnico"><polyline points="1 4 1 10 7 10"/><path d="M3.5 15a9 9 0 1 0 2-9.5L1 10"/></svg>
+        Repeat last entry
+      </button>
       <p class="hint">Copies previously entered information. Fresh date/time and a new GPS
       position will be added. Photos are never copied — notes only if “Keep notes” is ticked.</p>
 
-      <div class="step"><span class="stepnum">01</span><h3>What did you record?</h3></div>
-      <div class="seg" id="segType">
-        <button type="button" data-kind="invasive" class="active">🌾 Invasive</button>
-        <button type="button" data-kind="native">🌳 Native tree</button>
-        <button type="button" data-kind="nonnative">🌲 Other tree</button>
-        <button type="button" data-kind="wildflower">🌸 Wildflower</button>
-        <button type="button" data-kind="fungi">🍄 Fungi</button>
-      </div>
-
-      <div id="plantWrap">
+      <div id="panelInv">
         <label for="fPlantSel">Invasive Plant</label>
         <select id="fPlantSel"></select>
         <div id="plantOtherWrap" hidden>
@@ -99,33 +102,54 @@
         </div>
       </div>
 
-      <div id="speciesWrap" hidden>
-        <label for="fSpecies">Choose species</label>
-        <select id="fSpecies"></select>
+      <div id="panelTree" hidden>
+        <label>Category</label>
+        <div class="seg wrap" id="segTree">
+          <button type="button" data-tk="native" class="active">Native tree</button>
+          <button type="button" data-tk="nonnative">Non-native tree</button>
+          <button type="button" data-tk="wildflower">Wildflowers &amp; plants</button>
+        </div>
+        <div id="speciesWrap">
+          <label for="fSpecies">Choose species</label>
+          <select id="fSpecies"></select>
+        </div>
+      </div>
+
+      <div id="panelFungi" hidden>
+        <label>Category</label>
+        <div class="seg wrap" id="segFungi">
+          <button type="button" data-ft="fungi" class="active">Fungi</button>
+          <button type="button" data-ft="mushroom">Mushroom</button>
+          <button type="button" data-ft="lichen">Lichen</button>
+        </div>
       </div>
 
       <div id="typeWrap" hidden>
         <label for="fSpeciesType" id="typeLabel">Species name</label>
         <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
         <datalist id="speciesTypeList"></datalist>
-        <button id="btnUnidentified" type="button" class="btn" hidden>❓ Unidentified</button>
       </div>
 
-      <div class="step"><span class="stepnum">02</span><h3>Where did you work?</h3></div>
       <div class="card loccard">
         <div id="locPreview"></div>
         <div id="locStatus" class="locrow">
           <span class="locmain">No location yet.</span>
         </div>
         <div class="btnrow">
-          <button id="btnGPS" type="button" class="btn">📍 Use GPS</button>
-          <button id="btnPickMap" type="button" class="btn">🗺️ Edit pin</button>
+          <button id="btnGPS" type="button" class="btn">
+            <svg viewBox="0 0 24 24" class="i btnico"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><circle cx="12" cy="12" r="2.5"/></svg>
+            Use GPS
+          </button>
+          <button id="btnPickMap" type="button" class="btn">
+            <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            Edit pin
+          </button>
         </div>
       </div>
-      <p class="hint">A location is required. 📍 Use GPS outdoors (allow when the browser asks),
-      or 🗺️ Edit pin to place a point, draw an area, or trace a hedge line on the map.</p>
+      <p class="hint">A location is required. Use GPS outdoors (allow when the browser asks),
+      or Edit pin to place a point, draw an area, or trace a hedge line on the map.</p>
 
-      <div class="step"><span class="stepnum">03</span><h3>Details</h3></div>
+      <h3 class="plain-h">Details</h3>
 
       <div id="methodWrap">
         <label for="fMethod">Treatment method</label>
@@ -169,32 +193,38 @@
         </div>
       </div>
 
-      <div class="measurebox">
-        <div class="mtitle">📐 Area, count &amp; density</div>
-        <div class="row2">
-          <div>
-            <label for="fAmount">Area / Length</label>
-            <input id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="optional">
+      <div class="measurebox collapsed" id="measureBox">
+        <button type="button" class="mtitle" id="measureToggle">
+          <svg viewBox="0 0 24 24" class="i btnico"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+          Area, count &amp; density
+          <svg viewBox="0 0 24 24" class="i chev"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div class="mbody" id="measureBody">
+          <div class="row2">
+            <div>
+              <label for="fAmount">Area / Length</label>
+              <input id="fAmount" type="number" inputmode="decimal" min="0" step="any" placeholder="optional">
+            </div>
+            <div>
+              <label for="fUnit">Unit</label>
+              <select id="fUnit"></select>
+            </div>
           </div>
-          <div>
-            <label for="fUnit">Unit</label>
-            <select id="fUnit"></select>
+          <label for="fCount">Plant count (optional)</label>
+          <input id="fCount" type="number" inputmode="numeric" min="0" step="1" placeholder="how many plants">
+          <div class="seg" id="segCountType">
+            <button type="button" data-ctype="approx" class="active">Approx</button>
+            <button type="button" data-ctype="exact">Exact</button>
           </div>
+          <label>Density (optional)</label>
+          <div class="seg" id="segDensity">
+            <button type="button" data-density="Low">Low</button>
+            <button type="button" data-density="Medium">Medium</button>
+            <button type="button" data-density="High">High</button>
+          </div>
+          <p class="hint">Draw an area or hedge line and its size lands here automatically —
+          switch the unit to convert it.</p>
         </div>
-        <label for="fCount">Plant count (optional)</label>
-        <input id="fCount" type="number" inputmode="numeric" min="0" step="1" placeholder="how many plants">
-        <div class="seg" id="segCountType">
-          <button type="button" data-ctype="approx" class="active">Approx</button>
-          <button type="button" data-ctype="exact">Exact</button>
-        </div>
-        <label>Density (optional)</label>
-        <div class="seg" id="segDensity">
-          <button type="button" data-density="Low">Low</button>
-          <button type="button" data-density="Medium">Medium</button>
-          <button type="button" data-density="High">High</button>
-        </div>
-        <p class="hint">Draw an area or hedge line and its size lands here automatically —
-        switch the unit to convert it.</p>
       </div>
 
       <label for="fNotes">Notes</label>
@@ -202,19 +232,17 @@
       <label class="check"><input id="fKeepNotes" type="checkbox"> Keep notes when repeating</label>
 
       <label for="fPhoto">Photos (optional, up to 4)</label>
-      <label class="btn" id="photoBtn" for="fPhoto">📷 Take / choose photo (0/4)</label>
+      <label class="btn" id="photoBtn" for="fPhoto">
+        <svg viewBox="0 0 24 24" class="i btnico"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        <span id="photoBtnTxt">Take / choose photo (0/4)</span>
+      </label>
       <input id="fPhoto" type="file" accept="image/*" multiple hidden>
       <div id="photoHint" class="hint" hidden>
-        🍄 For fungi: in-situ sunlight pictures of cap, gills/pores etc, and the full stipe
+        For fungi: in-situ sunlight pictures of cap, gills/pores etc, and the full stipe
         including intact base. Also photograph — and describe in Notes — the habitat and the
         material the mushroom was growing on.
       </div>
       <div id="photoThumbs"></div>
-
-      <div class="savebar">
-        <button type="submit" class="btn primary">✓ Save record</button>
-        <button id="btnCancelEdit" type="button" class="btn" hidden>Cancel</button>
-      </div>
     </form>
   </section>
 
@@ -229,6 +257,7 @@
       <button type="button" data-kind="trees" class="mchip">Trees</button>
       <button type="button" data-kind="wildflower" class="mchip">Flowers</button>
       <button type="button" data-kind="fungi" class="mchip">Fungi</button>
+      <button type="button" data-kind="lichen" class="mchip">Lichen</button>
       <button type="button" id="btnFollowupFilter" class="mchip">Follow-up</button>
     </div>
     <div id="listCount"></div>
@@ -238,29 +267,38 @@
   <!-- SETTINGS -->
   <section id="view-settings" class="view">
     <div class="card">
-      <div class="step"><span class="stepnum">⚙</span><h3>Farm details</h3></div>
+      <h3>Farm details</h3>
       <label for="fTownland">Farm name / townland</label>
-      <input id="fTownland" placeholder="e.g. Kilmacow" autocomplete="off">
-      <button id="btnDetect" type="button" class="btn">📍 Detect from GPS</button>
-      <p class="hint">Looks up the townland at your current position using OpenStreetMap
-      (needs internet). You can also type it manually — it shows as the chip beside
-      the app title. This is a display name only; records are unchanged.</p>
-      <p class="hint">Place names © OpenStreetMap contributors (nominatim.openstreetmap.org).</p>
+      <input id="fTownland" placeholder="Type the name…" autocomplete="off">
+      <p class="hint">Shows as the chip beside the app title. Manual naming only —
+      this is a display name; records are unchanged.</p>
     </div>
 
     <div class="card">
-      <div class="step"><span class="stepnum">⬆</span><h3>Export, backup &amp; cloud</h3></div>
+      <h3>Export, backup &amp; cloud</h3>
       <p id="exportStats" class="hint"></p>
-      <button id="btnCloud" class="btn" type="button">☁️ Save to device / cloud</button>
+      <button id="btnCloud" class="btn" type="button">
+        <svg viewBox="0 0 24 24" class="i btnico"><path d="M18 10h-1.3A5.5 5.5 0 1 0 6 12.5 4 4 0 0 0 6 20h12a5 5 0 0 0 0-10z"/><path d="M12 13v8"/><path d="M9 16l3-3 3 3"/></svg>
+        Save to device / cloud
+      </button>
       <p class="hint">A full backup (JSON, includes photos) is opened in the share/save sheet —
       choose a destination folder, including any folder inside your cloud storage.
       iPhone/iPad: tap Share → Save to Files → pick a cloud folder.
       Windows: navigate into your cloud sync folder in the save dialog.</p>
 
-      <button id="btnGeoJSON" class="btn" type="button">⬇️ Export GeoJSON (for QGIS)</button>
-      <button id="btnCSV" class="btn" type="button">⬇️ Export CSV (spreadsheet)</button>
+      <button id="btnGeoJSON" class="btn" type="button">
+        <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export GeoJSON (for QGIS)
+      </button>
+      <button id="btnCSV" class="btn" type="button">
+        <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Export CSV (spreadsheet)
+      </button>
 
-      <label class="btn" for="importFile">♻️ Restore from backup file</label>
+      <label class="btn" for="importFile">
+        <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Restore from backup file
+      </label>
       <input id="importFile" type="file" accept="application/json,.json" hidden>
       <p class="hint">Restoring can read a backup file from any Files location, including
       cloud folders. GPS entries export as Points, drawn areas as Polygons, hedge lines as
@@ -272,11 +310,40 @@
 
 </main>
 
+<!-- floating save (log pages only) -->
+<div id="saveFab" hidden>
+  <button id="btnCancelEdit" type="button" class="btn" hidden>Cancel</button>
+  <button type="submit" form="recordForm" class="btn primary">
+    <svg viewBox="0 0 24 24" class="i btnico"><polyline points="20 6 9 17 4 12"/></svg>
+    Save record
+  </button>
+</div>
+
 <nav class="tabbar">
-  <button type="button" data-tab="map" class="active"><span class="ico">🗺️</span>Map</button>
-  <button type="button" data-tab="add" class="work"><span class="ico">✏️</span>Log work</button>
-  <button type="button" data-tab="list"><span class="ico">📋</span>Records</button>
-  <button type="button" data-tab="settings"><span class="ico">⚙️</span>Settings</button>
+  <button type="button" data-tab="map" class="active">
+    <svg viewBox="0 0 24 24" class="i"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+    <span>Map</span>
+  </button>
+  <button type="button" data-tab="inv">
+    <svg viewBox="0 0 24 24" class="i"><path d="M5 21c0-9 4-14 14-16-1 10-5 14-14 16z"/><path d="M5 21c4-6 8-9 11-10"/></svg>
+    <span>Invasives</span>
+  </button>
+  <button type="button" data-tab="tree">
+    <svg viewBox="0 0 24 24" class="i"><path d="M12 3l5 6h-3l4 5h-4l3 5H7l3-5H6l4-5H7z"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    <span>Trees &amp; plants</span>
+  </button>
+  <button type="button" data-tab="fungi">
+    <svg viewBox="0 0 24 24" class="i"><path d="M4 12a8 8 0 0 1 16 0z"/><path d="M9 12v6a2 2 0 0 0 4 0v-6"/></svg>
+    <span>Fungi</span>
+  </button>
+  <button type="button" data-tab="list">
+    <svg viewBox="0 0 24 24" class="i"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+    <span>Records</span>
+  </button>
+  <button type="button" data-tab="settings">
+    <svg viewBox="0 0 24 24" class="i"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+    <span>Settings</span>
+  </button>
 </nav>
 
 <div id="viewModal" class="modal" hidden>
