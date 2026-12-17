@@ -325,3 +325,7 @@ table.detail td { padding: 7px 0; }
 @media (min-width: 700px) {
   #view-log, #view-list, #view-settings { left: 0; right: 0; max-width: 640px; margin: 0 auto; }
 }
+/* room for the floating save bar — last content scrolls clear of it */
+body.on-log #view-log {
+  padding-bottom: calc(150px + env(safe-area-inset-bottom));
+}
