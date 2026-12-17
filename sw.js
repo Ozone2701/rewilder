@@ -1,6 +1,6 @@
 /* Caches the app shell so the app opens without internet.
    Map tiles (OSM and satellite) are NOT cached — the map needs internet. */
-const CACHE = 'farm-invasive-log-v16';
+const CACHE = 'farm-invasive-log-v17';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
@@ -20,7 +20,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.hostname.includes('openstreetmap') || url.hostname.includes('tile') ||
-      url.hostname.includes('arcgisonline')) return;
+      url.hostname.includes('arcgisonline') || url.hostname.includes('nominatim')) return;
   e.respondWith(
     caches.match(e.request, { ignoreSearch: true }).then(hit => hit ||
       fetch(e.request).then(res => {
