@@ -1,16 +1,18 @@
 /* =====================================================================
-   Rewilder — app.js (v20)
+   Rewilder — app.js (v26)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    ===================================================================== */
 'use strict';
 
+const APP_VERSION = 'v26'; // shown in Settings — set by this file
+
 /* ---------- Settings you can edit ---------- */
-const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 }; // ← fallback view
+const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
 const MAP_LAST_ZOOM = 16;
 const MAP_MAX_ZOOM = 22;
 const MAP_NATIVE_ZOOM = 19;
-const PREVIEW_POINT_M = 100;   // mini-map span for a point location
+const PREVIEW_POINT_M = 100;  // mini-map span for a point location
 const DEFAULT_PLANT = 'Rhododendron ponticum';
 
 const COMMON_PLANTS = [
@@ -88,7 +90,6 @@ const FOLLOWUP_STROKE = '#d84315';
 const KINDS = Object.keys(CAT_META);
 const MAX_PHOTOS = 4;
 
-/* teardrop pins: blue = placed by tap / existing, red = fresh GPS fix */
 const PIN_BLUE = '#1565c0', PIN_RED = '#d32f2f';
 function pinIcon(color) {
   return L.divIcon({
@@ -101,7 +102,6 @@ function pinIcon(color) {
   });
 }
 
-/* small inline icons used from JS (stroke icons, inherit colour) */
 const ICO = {
   x: '<svg viewBox="0 0 24 24" class="i"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
   cam: '<svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
@@ -111,6 +111,15 @@ const ICO = {
   layers: '<svg viewBox="0 0 24 24" class="i"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
   map: '<svg viewBox="0 0 24 24" class="i"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>'
 };
+
+/* ---------- Safe wiring (v26) ----------
+   A missing element logs a warning instead of crashing startup,
+   so one paste slip can never take the whole app down again. */
+function on(id, ev, fn) {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener(ev, fn);
+  else console.warn('Rewilder: element #' + id + ' not found — listener skipped');
+}
 
 /* ---------- Small helpers ---------- */
 const $ = (id) => document.getElementById(id);
@@ -222,9 +231,9 @@ let draftLine = null;
 let drawn = null;
 let mapFilledAmount = false;
 let draftSize = '', draftDensity = '', draftCountType = 'approx';
-let logPage = 'inv';            // inv | tree | fungi
-let treeKind = 'native';        // native | nonnative | wildflower
-let fungiSel = 'fungi';         // fungi | mushroom | lichen
+let logPage = 'inv';
+let treeKind = 'native';
+let fungiSel = 'fungi';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let locMap = null, locLayer = null;
@@ -237,10 +246,11 @@ let pinGps = { flag: false, acc: null };
 let formPin = null;
 let formPinStash = null;
 
-/* ---------- Init ----------
-   The map page is active in the HTML, so it renders even before JS.
-   Data loading continues afterwards and can fail without blanking. */
+/* ---------- Init ---------- */
 async function init() {
+  /* version marker FIRST — if this shows, this exact file is running */
+  try { $('appVersion').textContent = 'Rewilder ' + APP_VERSION; } catch {}
+
   showTab('map');
 
   fillPlantSelect();
@@ -250,7 +260,7 @@ async function init() {
   fillSpecies();
 
   syncThemeIcon();
-  $('btnTheme').addEventListener('click', () => {
+  on('btnTheme', 'click', () => {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
     localStorage.setItem('farm-theme', next);
@@ -264,17 +274,14 @@ async function init() {
     }
   });
 
-  /* form wiring */
-  $('recordForm').addEventListener('submit', saveRecord);
-  $('btnSaveFab').addEventListener('click', (e) => {
-    e.preventDefault();
-    saveRecord(e);
-  });
-  $('fPlantSel').addEventListener('change', () => {
+  /* form + save wiring */
+  on('recordForm', 'submit', (e) => { e.preventDefault(); saveRecord(); });
+  on('btnSaveFab', 'click', () => saveRecord());
+  on('fPlantSel', 'change', () => {
     syncPlantOtherVisibility();
     updateSizeVisibility();
   });
-  $('fPlantOther').addEventListener('input', updateSizeVisibility);
+  on('fPlantOther', 'input', updateSizeVisibility);
   document.querySelectorAll('#segTree button').forEach(b =>
     b.addEventListener('click', () => {
       treeKind = b.dataset.tk;
@@ -285,26 +292,26 @@ async function init() {
       fungiSel = b.dataset.ft;
       syncFungiSeg(); updateKindFields();
     }));
-  $('fFollowup').addEventListener('change', updateFollowDateVisibility);
-  $('locStatus').addEventListener('click', e => {
+  on('fFollowup', 'change', updateFollowDateVisibility);
+  on('locStatus', 'click', e => {
     if (e.target && e.target.closest('.locclear')) clearDraftLocation();
   });
-  $('fAmount').addEventListener('input', () => { mapFilledAmount = false; });
-  $('fUnit').addEventListener('change', recalcAmountForUnit);
-  $('fHealth').addEventListener('change', updateHealthOther);
-  $('fKeepNotes').addEventListener('change', e => {
+  on('fAmount', 'input', () => { mapFilledAmount = false; });
+  on('fUnit', 'change', recalcAmountForUnit);
+  on('fHealth', 'change', updateHealthOther);
+  on('fKeepNotes', 'change', e => {
     localStorage.setItem('farm-keep-notes', e.target.checked ? '1' : '0');
   });
-  $('fPhoto').addEventListener('change', onPhotosPicked);
-  $('photoThumbs').addEventListener('click', e => {
+  on('fPhoto', 'change', onPhotosPicked);
+  on('photoThumbs', 'click', e => {
     const b = e.target.closest('button[data-i]');
     if (b) { photos.splice(+b.dataset.i, 1); renderThumbs(); }
   });
-  $('btnGPS').addEventListener('click', useGPS);
-  $('btnPickMap').addEventListener('click', pickOnMap);
-  $('btnCancelEdit').addEventListener('click', resetForm);
-  $('btnRepeatLast').addEventListener('click', repeatLast);
-  $('measureToggle').addEventListener('click', toggleMeasure);
+  on('btnGPS', 'click', useGPS);
+  on('btnPickMap', 'click', pickOnMap);
+  on('btnCancelEdit', 'click', resetForm);
+  on('btnRepeatLast', 'click', repeatLast);
+  on('measureToggle', 'click', toggleMeasure);
   document.querySelectorAll('#segSize button').forEach(b =>
     b.addEventListener('click', () => setSize(b.dataset.size)));
   document.querySelectorAll('#segCountType button').forEach(b =>
@@ -312,51 +319,56 @@ async function init() {
   document.querySelectorAll('#segDensity button').forEach(b =>
     b.addEventListener('click', () => setDensity(b.dataset.density)));
 
-  /* filters — chips on both Records and Map share one state */
+  /* filters */
   document.querySelectorAll('.chips [data-kind]').forEach(b =>
     b.addEventListener('click', () => setKindFilter(b.dataset.kind)));
-  $('btnFollowupFilter').addEventListener('click', toggleFollowFilter);
-  $('mapFollowChip').addEventListener('click', toggleFollowFilter);
-  $('fSearch').addEventListener('input', e => { fSearch = e.target.value.toLowerCase(); renderList(); });
-  $('recordList').addEventListener('click', onListClick);
+  on('btnFollowupFilter', 'click', toggleFollowFilter);
+  on('mapFollowChip', 'click', toggleFollowFilter);
+  on('fSearch', 'input', e => { fSearch = e.target.value.toLowerCase(); renderList(); });
+  on('recordList', 'click', onListClick);
 
   /* map wiring */
-  $('btnLocate').addEventListener('click', locateOnMap);
-  $('btnBase').addEventListener('click', toggleBase);
-  $('btnLogWork').addEventListener('click', () => showTab(logPage));
+  on('btnLocate', 'click', locateOnMap);
+  on('btnBase', 'click', toggleBase);
+  on('btnLogWork', 'click', () => showTab(logPage));
   document.querySelectorAll('#segPick button').forEach(b =>
     b.addEventListener('click', () => setPickMode(b.dataset.mode)));
-  $('btnUndoVertex').addEventListener('click', undoVertex);
-  $('btnClearShape').addEventListener('click', clearShape);
-  $('btnPickDone').addEventListener('click', confirmPick);
-  $('btnPickCancel').addEventListener('click', cancelPick);
+  on('btnUndoVertex', 'click', undoVertex);
+  on('btnClearShape', 'click', clearShape);
+  on('btnPickDone', 'click', confirmPick);
+  on('btnPickCancel', 'click', cancelPick);
 
   /* settings wiring */
-  $('fTownland').addEventListener('change', onTownlandTyped);
-  $('hdrChip').addEventListener('click', () => showTab('settings'));
+  on('fTownland', 'change', onTownlandTyped);
+  on('hdrChip', 'click', () => showTab('settings'));
 
   /* export wiring */
-  $('btnCloud').addEventListener('click', saveToCloud);
-  $('btnGeoJSON').addEventListener('click', exportGeoJSON);
-  $('btnCSV').addEventListener('click', exportCSV);
-  $('importFile').addEventListener('change', importBackup);
+  on('btnCloud', 'click', saveToCloud);
+  on('btnGeoJSON', 'click', exportGeoJSON);
+  on('btnCSV', 'click', exportCSV);
+  on('importFile', 'change', importBackup);
 
   /* tabs + modal */
   document.querySelectorAll('.tabbar button').forEach(b =>
     b.addEventListener('click', () => showTab(b.dataset.tab)));
-  $('viewModal').addEventListener('click', e => { if (e.target === $('viewModal')) closeModal(); });
+  on('viewModal', 'click', e => { if (e.target === $('viewModal')) closeModal(); });
 
   if ('serviceWorker' in navigator &&
       (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
-  try { await refresh(); } catch { /* render anyway */ }
+  try { await refresh(); } catch (err) { console.warn('refresh failed:', err); }
   resetForm();
   updateChip();
   syncChips();
 }
-document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('DOMContentLoaded', () => {
+  init().catch(err => {
+    console.error('Rewilder startup error:', err);
+    try { toast('Startup problem: ' + err.message); } catch {}
+  });
+});
 
 function syncThemeIcon() {
   const dark = document.documentElement.dataset.theme === 'dark';
@@ -366,7 +378,6 @@ function syncKeepNotesBox() {
   $('fKeepNotes').checked = (localStorage.getItem('farm-keep-notes') === '1');
 }
 
-/* header chip = farm name / townland (manual in Settings) */
 function updateChip() {
   const t = localStorage.getItem('farm-townland');
   const chip = $('hdrChip');
@@ -398,24 +409,33 @@ const VIEW_OF = {
   fungi: 'view-log', list: 'view-list', settings: 'view-settings'
 };
 function showTab(name) {
-  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  $(VIEW_OF[name] || 'view-map').classList.add('active');
-  document.querySelectorAll('.tabbar button').forEach(b =>
-    b.classList.toggle('active', b.dataset.tab === name));
-  $('hdrTitle').textContent = TITLES[name] || 'Rewilder';
-  const onLog = (name === 'inv' || name === 'tree' || name === 'fungi');
-  document.body.classList.toggle('on-log', onLog);
-  $('saveFab').hidden = !onLog;
-  if (onLog) {
-    logPage = name;
-    updateKindFields();
-    setTimeout(() => { ensureLocPreview(); updateLocPreview(); }, 80);
-  }
+  try {
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    $(VIEW_OF[name] || 'view-map').classList.add('active');
+    document.querySelectorAll('.tabbar button').forEach(b =>
+      b.classList.toggle('active', b.dataset.tab === name));
+    $('hdrTitle').textContent = TITLES[name] || 'Rewilder';
+    const onLog = (name === 'inv' || name === 'tree' || name === 'fungi');
+    document.body.classList.toggle('on-log', onLog);
+    $('saveFab').hidden = !onLog;
+    if (onLog) {
+      logPage = name;
+      updateKindFields();
+    }
+  } catch (err) { console.error('showTab:', err); }
   if (name === 'map') {
-    ensureMap();
-    const last = lastLocated();
-    if (last) map.setView([last.lat, last.lon], MAP_LAST_ZOOM);
-    setTimeout(() => map.invalidateSize(), 60);
+    try {
+      ensureMap();
+      const last = lastLocated();
+      if (last) map.setView([last.lat, last.lon], MAP_LAST_ZOOM);
+      setTimeout(() => map.invalidateSize(), 60);
+    } catch (err) { console.error('map init:', err); }
+  }
+  if (name === 'inv' || name === 'tree' || name === 'fungi') {
+    setTimeout(() => {
+      try { ensureLocPreview(); updateLocPreview(); }
+      catch (err) { console.error('preview map:', err); }
+    }, 80);
   }
 }
 function lastLocated() {
@@ -425,7 +445,7 @@ function lastLocated() {
                     (b.createdAt || '').localeCompare(a.createdAt || ''))[0] || null;
 }
 
-/* ---------- Filters (shared by Map chips and Records chips) ---------- */
+/* ---------- Filters ---------- */
 function setKindFilter(k) {
   fKind = k;
   syncChips(); renderList(); renderMapMarkers();
@@ -443,7 +463,7 @@ function syncChips() {
 
 /* ---------- Log pages & species panels ---------- */
 function currentKind() {
-  if (logPage === 'invasive' || logPage === 'inv') return 'invasive';
+  if (logPage === 'inv') return 'invasive';
   if (logPage === 'tree') return treeKind;
   return fungiSel === 'lichen' ? 'lichen' : 'fungi';
 }
@@ -621,8 +641,6 @@ function setDraftLoc(lat, lon, acc, src) {
 }
 function ensureLocPreview() {
   if (locMap || !$('locPreview')) return;
-  /* fully static preview: no panning/zooming, so page scrolling
-     never drags the mini map around */
   locMap = L.map('locPreview', {
     zoomControl: false, attributionControl: true,
     dragging: false, touchZoom: false, doubleClickZoom: false,
@@ -653,7 +671,7 @@ function updateLocPreview() {
     const gps = draftLoc.src === 'gps';
     const ll = L.latLng(draftLoc.lat, draftLoc.lon);
     L.marker(ll, { icon: pinIcon(gps ? PIN_RED : PIN_BLUE), interactive: false }).addTo(locLayer);
-    bounds = ll.toBounds(PREVIEW_POINT_M); // ~50 m across for points
+    bounds = ll.toBounds(PREVIEW_POINT_M);
   }
   if (bounds) locMap.fitBounds(bounds, { animate: false, padding: [10, 10] });
   else locMap.setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], 15, { animate: false });
@@ -787,9 +805,8 @@ function repeatLast() {
   useGPS();
 }
 
-/* ---------- Save ---------- */
-async function saveRecord(e) {
-  e.preventDefault();
+/* ---------- Save (no event object needed — v26) ---------- */
+async function saveRecord() {
   const kind = currentKind();
   const datetime = $('fDatetime').value;
   let plant;
@@ -891,7 +908,7 @@ function resetForm() {
   draftLine = null;
   drawn = null;
   mapFilledAmount = false;
-  $('measureBox').classList.add('collapsed'); // always start collapsed
+  $('measureBox').classList.add('collapsed');
   setSize('');
   setCountType('approx');
   setDensity('');
@@ -1050,8 +1067,6 @@ function editRecord(id) {
   resetForm();
   editingId = r.id;
   closeModal();
-  $('formTitle').textContent = 'Editing record';
-  $('formTitle').hidden = false;
   routeToRecord(r);
   let dtv = r.datetime || '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dtv)) {
@@ -1106,7 +1121,6 @@ async function deleteRecord(id) {
 function ensureMap() {
   if (map) return;
   map = L.map('map').setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], MAP_DEFAULT.zoom);
-  /* no zoom buttons — pinch to zoom (v20) */
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
   osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
@@ -1172,7 +1186,6 @@ function renderMapMarkers() {
   }
 }
 
-/* standing pin mirrors the form's point location on the main map */
 function setFormPin(lat, lng, gps, acc) {
   if (!map) return;
   const icon = pinIcon(gps ? PIN_RED : PIN_BLUE);
@@ -1187,7 +1200,6 @@ function stashFormPin() {
   if (formPin) { formPinStash = formPin; formPin = null; }
 }
 
-/* picking / drawing */
 function pickOnMap() {
   showTab('map');
   startPickSession();
@@ -1315,7 +1327,7 @@ function confirmPick() {
     mapFilledAmount = true;
     $('fAmount').value = m2 < 10000 ? Math.round(m2) : +(m2 / 10000).toFixed(2);
     $('fUnit').value = m2 < 10000 ? 'm²' : 'ha';
-    expandMeasure(); // show the number landing (v20)
+    expandMeasure();
     removeFormPin();
     showLocStatus();
     toast(`Area set: ${fmtArea(m2)} — now add count & density.`);
