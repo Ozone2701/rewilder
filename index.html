@@ -43,6 +43,17 @@
 
     <div id="mapOver">
       <div id="chipsMap" class="chips">
+        <!-- v37 NEW: Pl@ntNet identify buttons (first on the left) -->
+        <button id="btnId" class="idbtn" type="button" aria-label="Identify plant with Pl@ntNet">
+          <svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><path d="M8.6 15.2c-.3-3.4 2-5.8 5.6-5.7.3 3.3-2 5.9-5.6 5.7z"/><path d="M8.6 15.2c1.5-2.6 3.2-4.2 5.6-5.7"/></svg>
+        </button>
+        <button id="btnIdGallery" class="idbtn" type="button" aria-label="Choose a photo" hidden>
+          <svg viewBox="0 0 24 24" class="i"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+        </button>
+        <button id="btnIdCam" class="idbtn" type="button" aria-label="Take a photo" hidden>
+          <svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <!-- end v37 new buttons -->
         <button type="button" data-kind="invasive" class="mchip">Invasive</button>
         <button type="button" data-kind="native" class="mchip">Native tree</button>
         <button type="button" data-kind="nonnative" class="mchip">Non-native tree</button>
@@ -265,6 +276,10 @@
         <span id="photoBtnTxt">Take / choose photo (0/4)</span>
       </label>
       <input id="fPhoto" type="file" accept="image/*" multiple hidden>
+      <!-- v37 NEW: hidden photo pickers for Pl@ntNet identify (gallery + camera) -->
+      <input id="fIdPhoto" type="file" accept="image/*" hidden>
+      <input id="fIdPhotoCam" type="file" accept="image/*" capture="environment" hidden>
+      <!-- end v37 new inputs -->
       <div id="photoHint" class="hint" hidden>
         For fungi: in-situ sunlight pictures of cap, gills/pores etc, and the full stipe
         including intact base. Also photograph — and describe in Notes — the habitat and the
@@ -303,6 +318,20 @@
       <p class="hint">Shows as the chip beside the app title. Manual naming only —
       this is a display name; records are unchanged.</p>
     </div>
+
+    <!-- v37 NEW: Pl@ntNet settings card -->
+    <div class="card">
+      <h3>Plant identification (Pl@ntNet)</h3>
+      <label for="fPlantnetKey">API key (stored on this device only)</label>
+      <input id="fPlantnetKey" type="password" placeholder="Paste your Pl@ntNet API key" autocomplete="off">
+      <button id="btnTestKey" class="btn" type="button">Test connection</button>
+      <p id="keyTestResult" class="hint"></p>
+      <p class="hint">Get a free key at my.plantnet.org → Sign up → API key page.
+      Tick “expose my API key”, then under Authorized domains add:
+      <b>ozone2701.github.io</b>. The key is saved only in this browser — it never
+      appears in the repo or in backups.</p>
+    </div>
+    <!-- end v37 new card -->
 
     <div class="card">
       <h3>Default map view</h3>
