@@ -1103,7 +1103,7 @@ async function runIdentify() {
   btn.disabled = true;
   msg.textContent = 'Identifying… (photo is sent to Pl@ntNet)';
   const url = `https://my-api.plantnet.org/v2/identify/${PLANTNET_PROJECT}` +
-              `?lang=en&api-key=${encodeURIComponent(key)}`;
+              `?lang=en&include-related-images=true&api-key=${encodeURIComponent(key)}`;
   const form = new FormData();
   form.append('organs', idOrgan);
   form.append('images', dataURLtoBlob(idPhoto), 'photo.jpg');
@@ -1138,22 +1138,42 @@ async function safeErrText(res) {
     return j.message || '';
   } catch { return ''; }
 }
+function idThumbUrls(r) {
+  const out = [];
+  for (const img of (r.images || [])) {
+    const u = img && img.url;
+    const src = u && (u.thumb || u.s || u.m || u.o);
+    if (src) out.push({ src, author: img.author || '', license: img.license || '' });
+    if (out.length >= 4) break;
+  }
+  return out;
+}
 function renderIdResults(quotaLeft) {
   $('modalBody').innerHTML = `
     <div class="rec-kicker">Pl@ntNet · ${esc(idOrgan)} · top results</div>
+    <img class="detail-photo" src="${idPhoto}" alt="Your photo">
     <div id="idList">
       ${idResults.map((r, i) => {
         const sp = r.species || {};
         const latin = sp.scientificNameWithoutAuthor || '?';
-        const author = sp.scientificNameAuthorship || '';
+        const sciAuthor = sp.scientificNameAuthorship || '';
         const common = (sp.commonNames && sp.commonNames[0]) || '';
         const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
         const pct = Math.round((r.score || 0) * 100);
-        return `<button type="button" class="idres${i === idPickIdx ? ' sel' : ''}" data-i="${i}">
-          <span class="idpct">${pct}%</span>
-          <span class="idtxt"><b>${esc(latin)}</b>${author ? ' ' + esc(author) : ''}
-            ${common ? `<br><small>${esc(common)}</small>` : ''}
-            ${family ? `<br><small>${esc(family)}</small>` : ''}</span>
+        const thumbs = idThumbUrls(r);
+        const credit = thumbs.length && thumbs[0].author
+          ? `<div class="idcredit">Photos: ${esc(thumbs[0].author)} / Pl@ntNet, ` +
+            `${esc(thumbs[0].license || 'CC BY-SA')}</div>` : '';
+        return `<button type="button" class="idcard${i === idPickIdx ? ' sel' : ''}" data-i="${i}">
+          <div class="idthumbs">${thumbs.map(t =>
+            `<img src="${t.src}" alt="" loading="lazy" onerror="this.style.display='none'">`).join('')}</div>
+          <div class="idrow">
+            <span class="idnames"><b>${esc(latin)}</b>${sciAuthor ? ' ' + esc(sciAuthor) : ''}
+              ${common ? `<br><small class="idcommon">${esc(common)}</small>` : ''}</span>
+            <span class="idpct">${pct}%</span>
+          </div>
+          ${family ? `<div class="idfamily">${esc(family)}</div>` : ''}
+          ${credit}
         </button>`;
       }).join('')}
     </div>
@@ -1162,10 +1182,10 @@ function renderIdResults(quotaLeft) {
       <button type="button" onclick="closeModal()">Cancel</button>
     </div>
     ${quotaLeft != null ? `<p class="hint">Identifications left today: ${esc(quotaLeft)}</p>` : ''}`;
-  document.querySelectorAll('.idres').forEach(b =>
+  document.querySelectorAll('.idcard').forEach(b =>
     b.addEventListener('click', () => {
       idPickIdx = +b.dataset.i;
-      document.querySelectorAll('.idres').forEach(x =>
+      document.querySelectorAll('.idcard').forEach(x =>
         x.classList.toggle('sel', x === b));
     }));
   $('btnIdUse').addEventListener('click', openIdCategoryStep);
