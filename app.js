@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v40)
+   Rewilder — app.js (v41)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v37: Pl@ntNet photo identification (key in Settings, per device).
@@ -1279,13 +1279,12 @@ function confirmIdentification(kind) {
     latin, latin_author: author, common, family,
     organ: idOrgan, score: r.score ?? null, source: 'plantnet'
   };
-  const displayName = common || latin;
-  closeModal();
+    closeModal();
   resetForm();
   routeKind(kind);
-  if (kind === 'invasive') setPlant(displayName);
-  else if (kind === 'native') setSpeciesValue(displayName);
-  else $('fSpeciesType').value = displayName;
+  if (kind === 'invasive') setPlant(latin);
+  else if (kind === 'native') setSpeciesValue(latin);
+  else $('fSpeciesType').value = latin;
   $('fCommon').value = common || '';
   const links = idLinks(r);
   if (links) $('fNotes').value = links;
