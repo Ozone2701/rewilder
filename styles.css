@@ -195,13 +195,19 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 .locrow .locclear .i { width: 16px; height: 16px; margin: 0; }
 
 #saveFab {
-  position: fixed; left: 16px; right: 16px;
+  position: fixed; left: 0; right: 0;
   bottom: calc(74px + env(safe-area-inset-bottom));
-  z-index: 1600; display: flex; gap: 10px;
+  z-index: 1600; display: flex; gap: 10px; justify-content: center;
 }
 #saveFab .btn { margin-top: 0; box-shadow: 0 4px 14px rgba(36,59,40,.35); }
 #saveFab .btn.primary { flex: 1; }
 #btnCancelEdit { flex: 0 0 auto; padding-left: 18px; padding-right: 18px; }
+/* v45/v47: compact, equal, centred Save + Cancel */
+#saveFab .btn,
+#saveFab .btn.primary {
+  width: auto; flex: 0 0 auto; min-width: 132px;
+  padding-left: 22px; padding-right: 22px;
+}
 
 #photoThumbs { margin-top: 8px; display: grid; gap: 10px; }
 .thumb { position: relative; }
@@ -242,6 +248,7 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 .badge.nonnative { background: #f7e8c8; color: #7a5a1e; }
 .badge.wildflower { background: #ecdff5; color: #6a3e85; }
 .badge.fungi { background: #ecdfd5; color: #6e4a2e; }
+.badge.mushroom { background: #f8c9a0; color: #8a3d12; }
 .badge.lichen { background: #cfe6e4; color: #2f6b66; }
 .badge.follow { background: #ffe0b2; color: #bf360c; }
 .badge.flower { background: #f8bbd0; color: #880e4f; }
@@ -251,13 +258,12 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
-/* ---------- Map overlays (v33: readable glass, no container boxes) ---------- */
+/* ---------- Map overlays ---------- */
 #mapOver {
   position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1000;
   pointer-events: none;
 }
 #mapOver > * { pointer-events: auto; }
-/* top chooser: individual pills only — no box around the row */
 #chipsMap .mchip {
   background: var(--glass);
   -webkit-backdrop-filter: saturate(180%) blur(14px);
@@ -394,7 +400,8 @@ table.detail td { padding: 7px 0; }
 @media (min-width: 700px) {
   #view-log, #view-list, #view-settings { left: 0; right: 0; max-width: 640px; margin: 0 auto; }
 }
-/* ---------- Pl@ntNet identify (v37) ---------- */
+
+/* ---------- Pl@ntNet identify ---------- */
 .idbtn {
   white-space: nowrap; border: 1px solid var(--glass-line);
   background: var(--glass); color: var(--ink);
@@ -418,14 +425,33 @@ table.detail td { padding: 7px 0; }
 }
 .idtxt { flex: 1; min-width: 0; font-size: .95rem; }
 .idtxt small { color: var(--sub); }
-/* ---------- Pl@ntNet result cards with reference photos (v39) ---------- */
+
+/* ---------- Organ picker with example photos ---------- */
+.organgrid {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+  margin: 12px 0 4px;
+}
+.organgrid button {
+  border: 2px solid var(--line); border-radius: 12px;
+  background: var(--field); padding: 6px 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.organgrid button img {
+  width: 48px; height: 48px; border-radius: 50%;
+  object-fit: cover; display: block;
+}
+.organgrid button span { font-size: .72rem; font-weight: 700; color: var(--ink); }
+.organgrid button.active {
+  border-color: var(--green); background: var(--sage);
+}
+
+/* ---------- Pl@ntNet result cards ---------- */
 .idcard {
   display: block; width: 100%; text-align: left;
   border: 2px solid var(--line); border-radius: 14px;
   background: var(--field); color: var(--ink);
   padding: 8px; margin-bottom: 10px;
 }
-.idcard.sel { border-color: var(--green); background: var(--sage); }
 .idthumbs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 6px; }
 .idthumbs img {
   width: 88px; height: 88px; object-fit: cover;
@@ -436,7 +462,8 @@ table.detail td { padding: 7px 0; }
 .idcommon { color: var(--leaf); font-weight: 700; }
 .idfamily { color: var(--sub); font-size: .8rem; margin-top: 2px; }
 .idcredit { color: var(--sub); font-size: .68rem; margin-top: 4px; }
-/* ---------- v40: per-result confirm/cancel ---------- */
+
+/* ---------- Per-result confirm/cancel ---------- */
 .idbtnrow { display: flex; gap: 8px; margin-top: 8px; }
 .idok {
   flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--green-dark);
@@ -449,16 +476,3 @@ table.detail td { padding: 7px 0; }
   display: flex; align-items: center; justify-content: center;
 }
 .idno .i { width: 18px; height: 18px; margin: 0; }
-.idcard.sel { border-color: var(--line); background: var(--field); }
-
-.badge.mushroom { background: #f8c9a0; color: #8a3d12; }
-/* v45: compact, centred Save/Cancel bar */
-#saveFab {
-  left: 0; right: 0;
-  justify-content: center;
-}
-#saveFab .btn,
-#saveFab .btn.primary {
-  width: auto; flex: 0 0 auto; min-width: 132px;
-  padding-left: 22px; padding-right: 22px;
-}
