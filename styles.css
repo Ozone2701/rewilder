@@ -265,23 +265,19 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 #mapOver > * { pointer-events: auto; }
 #chipsMap {
   border-radius: 14px; padding: 6px; width: fit-content; max-width: 100%;
-}
-#chipsMap .mchip { background: var(--glass-hi); border-color: var(--glass-line); }
-#chipsMap .mchip.active { background: var(--green); color: #fff; border-color: var(--green-dark); }
-#mapBtns {
-  position: absolute; top: calc(64px + env(safe-area-inset-top)); right: 12px;
-  z-index: 1000; display: flex; flex-direction: column; gap: 8px;
-}
-.btnsep { height: 2px; width: 26px; margin: 2px auto; background: var(--glass-line); border-radius: 2px; }
-.mbtn {
-  min-height: 44px; min-width: 52px; padding: 8px;
-  border: 1px solid var(--glass-line); border-radius: 12px;
   background: var(--glass);
   -webkit-backdrop-filter: saturate(180%) blur(16px);
   backdrop-filter: saturate(180%) blur(16px);
-  color: var(--ink);
-  display: flex; align-items: center; justify-content: center;
+  border: 1px solid var(--glass-line);
   box-shadow: 0 1px 4px rgba(0,0,0,.25);
+}
+#chipsMap .mchip {
+  background: var(--glass-hi);
+  border-color: var(--glass-line);
+  color: var(--ink);
+}
+#chipsMap .mchip.active {
+  background: var(--green); color: #fff; border-color: var(--green-dark);
 }
 .mbtn.on { background: var(--green); border-color: var(--green-dark); color: #fff; }
 #btnEye {
