@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v45)
+   Rewilder — app.js (v46)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v43: Mushroom own kind/colour; Lichen own page (growth form+colour);
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v45'; // shown in Settings — set by this file
+const APP_VERSION = 'v46'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -1080,18 +1080,36 @@ async function webFill() {
   if (kind === 'invasive') name = currentPlant();
   else if (kind === 'native') name = $('fSpecies').value.trim();
   else name = $('fSpeciesType').value.trim();
-  if (!name) { toast('Type a species name first, then tap Fill.'); return; }
+  const commonIn = $('fCommon').value.trim();
+  const query = name || commonIn;   /* fall back to the common name box */
+  if (!query) { toast('Type a name first, then tap Fill.'); return; }
   const btn = $('btnWebFill');
   const oldLabel = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Searching GBIF…';
+  let m = null;
   try {
-    const m = await fetch('https://api.gbif.org/v1/species/match?name=' +
-      encodeURIComponent(name)).then(r => r.json());
-    if (!m || !m.usageKey || m.matchType === 'NONE') {
-      toast(`No GBIF match found for “${name}”.`);
-      return;
+    /* 1: exact scientific-name match */
+    const t = await fetch('https://api.gbif.org/v1/species/match?name=' +
+      encodeURIComponent(query)).then(r => r.json());
+    if (t && t.usageKey && t.matchType !== 'NONE') {
+      m = { usageKey: t.usageKey,
+            canonicalName: t.canonicalName || t.scientificName,
+            family: t.family || '' };
     }
+    /* 2: full-text search — matches common names too */
+    if (!m) {
+      const s = await fetch('https://api.gbif.org/v1/species/search?q=' +
+        encodeURIComponent(query) + '&status=ACCEPTED&limit=10').then(r => r.json());
+      const hit = (s.results || []).find(r => r.usageKey);
+      if (hit) {
+        m = { usageKey: hit.usageKey,
+              canonicalName: hit.canonicalName || hit.scientificName,
+              family: hit.family || '' };
+      }
+    }
+    if (!m) { toast(`No GBIF match found for “${query}”.`); return; }
+    /* English common name (only fills the box if it's empty) */
     let common = '';
     try {
       const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
@@ -1101,16 +1119,20 @@ async function webFill() {
       common = en.length ? en[0].vernacularName : '';
     } catch {}
     draftId = {
-      latin: m.canonicalName || m.scientificName || name,
+      latin: m.canonicalName || query,
       latin_author: '',
-      common: common || (draftId && draftId.common) || '',
+      common: common || commonIn || (draftId && draftId.common) || '',
       family: m.family || (draftId && draftId.family) || '',
       organ: (draftId && draftId.organ) || '',
       score: (draftId && draftId.score != null) ? draftId.score : null,
       source: (draftId && draftId.source) || 'gbif',
       gbif: m.usageKey
     };
-    if (common) $('fCommon').value = common;
+    /* put the Latin name into the species field */
+    if (kind === 'invasive') setPlant(m.canonicalName || query);
+    else if (kind === 'native') setSpeciesValue(m.canonicalName || query);
+    else $('fSpeciesType').value = m.canonicalName || query;
+    if (!$('fCommon').value.trim() && common) $('fCommon').value = common;
     const link = 'https://www.gbif.org/species/' + m.usageKey;
     const notes = $('fNotes').value;
     if (!notes.includes(link)) {
