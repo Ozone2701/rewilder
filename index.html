@@ -148,8 +148,10 @@
 
       <div id="commonWrap">
         <label for="fCommon">Common name</label>
-        <input id="fCommon" list="commonList" placeholder="e.g. Primrose" autocomplete="off">
-        <datalist id="commonList"></datalist>
+        <select id="fCommon"></select>
+        <div id="commonOtherWrap" hidden>
+          <input id="fCommonOther" placeholder="Type the common name…" autocomplete="off">
+        </div>
       </div>
 
       <div id="panelInv">
