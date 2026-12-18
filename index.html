@@ -43,7 +43,7 @@
 
     <div id="mapOver">
       <div id="chipsMap" class="chips">
-        <!-- v37 NEW: Pl@ntNet identify buttons (first on the left) -->
+        <!-- Pl@ntNet identify buttons -->
         <button id="btnId" class="idbtn" type="button" aria-label="Identify plant with Pl@ntNet">
           <svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><path d="M8.6 15.2c-.3-3.4 2-5.8 5.6-5.7.3 3.3-2 5.9-5.6 5.7z"/><path d="M8.6 15.2c1.5-2.6 3.2-4.2 5.6-5.7"/></svg>
         </button>
@@ -53,7 +53,6 @@
         <button id="btnIdCam" class="idbtn" type="button" aria-label="Take a photo" hidden>
           <svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
         </button>
-        <!-- end v37 new buttons -->
         <button type="button" data-kind="invasive" class="mchip">Invasive</button>
         <button type="button" data-kind="native" class="mchip">Native tree</button>
         <button type="button" data-kind="nonnative" class="mchip">Non-native tree</button>
@@ -165,19 +164,12 @@
         <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
         <datalist id="speciesTypeList"></datalist>
       </div>
-      <div id="typeWrap" hidden>
-        <label for="fSpeciesType" id="typeLabel">Species name</label>
-        <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
-        <datalist id="speciesTypeList"></datalist>
-      </div>
 
-      <!-- v40: common name on every log page -->
       <div id="commonWrap">
         <label for="fCommon">Common name</label>
         <input id="fCommon" placeholder="e.g. Primrose" autocomplete="off">
       </div>
 
-      <label for="fDatetime">Date &amp; time</label>
       <label for="fDatetime">Date &amp; time</label>
       <input id="fDatetime" type="datetime-local">
 
@@ -288,10 +280,8 @@
         <span id="photoBtnTxt">Take / choose photo (0/4)</span>
       </label>
       <input id="fPhoto" type="file" accept="image/*" multiple hidden>
-      <!-- v37 NEW: hidden photo pickers for Pl@ntNet identify (gallery + camera) -->
       <input id="fIdPhoto" type="file" accept="image/*" hidden>
       <input id="fIdPhotoCam" type="file" accept="image/*" capture="environment" hidden>
-      <!-- end v37 new inputs -->
       <div id="photoHint" class="hint" hidden>
         For fungi: in-situ sunlight pictures of cap, gills/pores etc, and the full stipe
         including intact base. Also photograph — and describe in Notes — the habitat and the
@@ -331,7 +321,6 @@
       this is a display name; records are unchanged.</p>
     </div>
 
-    <!-- v37 NEW: Pl@ntNet settings card -->
     <div class="card">
       <h3>Plant identification (Pl@ntNet)</h3>
       <label for="fPlantnetKey">API key (stored on this device only)</label>
@@ -343,7 +332,6 @@
       <b>ozone2701.github.io</b>. The key is saved only in this browser — it never
       appears in the repo or in backups.</p>
     </div>
-    <!-- end v37 new card -->
 
     <div class="card">
       <h3>Default map view</h3>
