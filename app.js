@@ -1,12 +1,12 @@
 /* =====================================================================
-   Rewilder — app.js (v37)
+   Rewilder — app.js (v40)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v37: Pl@ntNet photo identification (key in Settings, per device).
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v37'; // shown in Settings — set by this file
+const APP_VERSION = 'v40'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -132,6 +132,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
 const uid = () => (window.crypto && crypto.randomUUID)
   ? crypto.randomUUID()
   : 'r-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+
+const URL_RE = /(https?:\/\/[^\s<>"']+)/g;
+function linkify(s) {
+  return esc(s).replace(URL_RE, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
+}
 
 function toast(msg, ms = 2600) {
   const t = $('toast');
@@ -1148,6 +1153,41 @@ function idThumbUrls(r) {
   }
   return out;
 }
+
+/* v40: guess the record category from our own species lists */
+const normName = (s) => String(s || '').toLowerCase().replace(/['’]/g, '')
+  .replace(/[^a-z0-9]+/g, ' ').trim();
+function listMatch(name, lists) {
+  const nN = normName(name);
+  if (!nN) return false;
+  const toks = nN.split(' ');
+  for (const list of lists) {
+    for (const entry of list) {
+      const eN = normName(entry);
+      if (!eN) continue;
+      if (eN === nN) return true;
+      const eToks = eN.split(' ');
+      if (eToks.length === 1 && eToks[0].length >= 3 && toks.includes(eToks[0])) return true;
+      if (toks.length === 1 && toks[0].length >= 3 && eToks.includes(toks[0])) return true;
+    }
+  }
+  return false;
+}
+function detectCategory(r) {
+  const sp = r.species || {};
+  const names = [sp.scientificNameWithoutAuthor || '', ...(sp.commonNames || [])];
+  if (names.some(n => listMatch(n, [COMMON_PLANTS, PLANT_SUGGESTIONS]))) return 'invasive';
+  if (names.some(n => listMatch(n, [NATIVE_TREES]))) return 'native';
+  if (names.some(n => listMatch(n, [NONNATIVE_TREES]))) return 'nonnative';
+  if (names.some(n => listMatch(n, [WILDFLOWERS]))) return 'wildflower';
+  return null;
+}
+function idLinks(r) {
+  const links = [];
+  if (r.gbif && r.gbif.id) links.push('https://www.gbif.org/species/' + r.gbif.id);
+  if (r.powo && r.powo.id) links.push('https://powo.science.kew.org/taxon/' + r.powo.id);
+  return links.join(' ');
+}
 function renderIdResults(quotaLeft) {
   $('modalBody').innerHTML = `
     <div class="rec-kicker">Pl@ntNet · ${esc(idOrgan)} · top results</div>
@@ -1164,7 +1204,7 @@ function renderIdResults(quotaLeft) {
         const credit = thumbs.length && thumbs[0].author
           ? `<div class="idcredit">Photos: ${esc(thumbs[0].author)} / Pl@ntNet, ` +
             `${esc(thumbs[0].license || 'CC BY-SA')}</div>` : '';
-        return `<button type="button" class="idcard${i === idPickIdx ? ' sel' : ''}" data-i="${i}">
+        return `<div class="idcard">
           <div class="idthumbs">${thumbs.map(t =>
             `<img src="${t.src}" alt="" loading="lazy" onerror="this.style.display='none'">`).join('')}</div>
           <div class="idrow">
@@ -1174,21 +1214,37 @@ function renderIdResults(quotaLeft) {
           </div>
           ${family ? `<div class="idfamily">${esc(family)}</div>` : ''}
           ${credit}
-        </button>`;
+          <div class="idbtnrow">
+            <button type="button" class="idok" data-ok="${i}">✓ Confirm</button>
+            <button type="button" class="idno" data-no="${i}" aria-label="Cancel">${ICO.x}</button>
+          </div>
+        </div>`;
       }).join('')}
     </div>
-    <div class="modal-actions">
-      <button type="button" id="btnIdUse" class="primary">Use this plant</button>
-      <button type="button" onclick="closeModal()">Cancel</button>
-    </div>
     ${quotaLeft != null ? `<p class="hint">Identifications left today: ${esc(quotaLeft)}</p>` : ''}`;
-  document.querySelectorAll('.idcard').forEach(b =>
-    b.addEventListener('click', () => {
-      idPickIdx = +b.dataset.i;
-      document.querySelectorAll('.idcard').forEach(x =>
-        x.classList.toggle('sel', x === b));
-    }));
-  $('btnIdUse').addEventListener('click', openIdCategoryStep);
+  document.querySelectorAll('.idok').forEach(b =>
+    b.addEventListener('click', () => confirmFromCard(+b.dataset.ok)));
+  document.querySelectorAll('.idno').forEach(b =>
+    b.addEventListener('click', () => cancelIdentification()));
+}
+function confirmFromCard(i) {
+  const r = idResults[i];
+  if (!r) return;
+  idPickIdx = i;
+  const kind = detectCategory(r);
+  if (kind) {
+    toast(`Matched “${CAT_META[kind].label}” — opened that page. Not right? Cancel and choose.`);
+    confirmIdentification(kind);
+  } else {
+    openIdCategoryStep();
+  }
+}
+function cancelIdentification() {
+  idPhoto = null;
+  idResults = [];
+  idPickIdx = -1;
+  closeModal();
+  showTab('map');
 }
 function openIdCategoryStep() {
   const r = idResults[idPickIdx];
@@ -1199,14 +1255,14 @@ function openIdCategoryStep() {
   $('modalBody').innerHTML = `
     <div class="rec-kicker">Log as…</div>
     <h3>${esc(latin)}${common ? ` (${esc(common)})` : ''}</h3>
-    <p class="hint">Pl@ntNet can't tell which list it belongs to — pick the record type:</p>
+    <p class="hint">Not on any of your saved lists — pick the record type:</p>
     <div id="idCats">
       ${ID_CATS.map(k => `<button type="button" class="idres" data-kind="${k}">
         <span class="idpct" style="background:${CAT_STYLE[k].fill};color:#1c2416"></span>
         <span class="idtxt"><b>${esc(CAT_META[k].label)}</b></span></button>`).join('')}
     </div>
     <div class="modal-actions">
-      <button type="button" onclick="closeModal()">Cancel</button>
+      <button type="button" onclick="cancelIdentification()">Cancel</button>
     </div>`;
   document.querySelectorAll('#idCats .idres').forEach(b =>
     b.addEventListener('click', () => confirmIdentification(b.dataset.kind)));
@@ -1230,6 +1286,9 @@ function confirmIdentification(kind) {
   if (kind === 'invasive') setPlant(displayName);
   else if (kind === 'native') setSpeciesValue(displayName);
   else $('fSpeciesType').value = displayName;
+  $('fCommon').value = common || '';
+  const links = idLinks(r);
+  if (links) $('fNotes').value = links;
   photos = [idPhoto];
   idPhoto = null;
   idResults = [];
@@ -1279,6 +1338,7 @@ function repeatLast() {
   if (!last) { toast('No previous record yet.'); return; }
   resetForm();
   routeToRecord(last);
+  $('fCommon').value = last.common || '';
   draftId = last.latin ? {
     latin: last.latin, latin_author: last.latin_author || '',
     common: last.common || '', family: last.family || '',
@@ -1372,7 +1432,7 @@ async function saveRecord() {
     density: draftDensity || '',
     latin: (idSrc && idSrc.latin) || '',
     latin_author: (idSrc && idSrc.latin_author) || '',
-    common: (idSrc && idSrc.common) || '',
+    common: ($('fCommon').value.trim() || (idSrc && idSrc.common) || ''),
     family: (idSrc && idSrc.family) || '',
     id_organ: (idSrc && idSrc.organ) || '',
     id_score: (idSrc && idSrc.score != null) ? idSrc.score : null,
@@ -1411,6 +1471,7 @@ function resetForm() {
   $('recordForm').reset();
   syncKeepNotesBox();
   $('fDatetime').value = nowForInput();
+  $('fCommon').value = '';
   logPage = 'inv'; treeKind = 'native'; fungiSel = 'fungi';
   syncTreeSeg(); syncFungiSeg();
   $('fPlantSel').value = DEFAULT_PLANT;
@@ -1511,7 +1572,7 @@ function renderList() {
           ${r.size ? '· ' + esc(r.size) : ''}${countText(r)}
           ${r.amount != null && r.unit ? '· ' + esc(`${r.amount} ${r.unit}`) : ''}
           ${r.density ? '· ' + esc(r.density) + ' density' : ''} ${idBadge(r)} ${locBadge(r)}</div>
-        ${r.notes ? `<div class="rec-notes">${esc(r.notes)}</div>` : ''}
+        ${r.notes ? `<div class="rec-notes">${linkify(r.notes)}</div>` : ''}
       </div>
       <div class="rec-actions">
         <button type="button" data-act="view">View</button>
@@ -1579,7 +1640,7 @@ function viewRecord(id) {
       <tr><th>Density</th><td>${r.density ? esc(r.density) : '—'}</td></tr>
       <tr><th>Location</th><td>${locRow}</td></tr>
       <tr><th>Flags</th><td>${flagText(r)}</td></tr>
-      <tr><th>Notes</th><td>${r.notes ? esc(r.notes) : '—'}</td></tr>
+      <tr><th>Notes</th><td>${r.notes ? linkify(r.notes) : '—'}</td></tr>
     </table>
     ${photoList.map(p => `<img class="detail-photo" src="${p}" alt="Photo">`).join('')}
     <div class="modal-actions">
@@ -1609,6 +1670,7 @@ function editRecord(id) {
     dtv = dtv + 'T' + pad(n.getHours()) + ':' + pad(n.getMinutes());
   }
   $('fDatetime').value = dtv.slice(0, 16);
+  $('fCommon').value = r.common || '';
   $('fMethod').value = r.method || METHODS[0];
   const kind = r.kind || 'invasive';
   if (kind !== 'fungi' && kind !== 'lichen') {
