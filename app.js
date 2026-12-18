@@ -1,13 +1,14 @@
 /* =====================================================================
-   Rewilder — app.js (v50)
+   Rewilder — app.js (v51)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v50: common-name dropdown moved onto the Common name box; species
-   dropdowns show Latin names; two-way common<->Latin fill; GBIF fix.
+   v51: Common name is a real dropdown (works like the species one) with
+   an "Other…" free-text option; two-way common<->Latin fill; Pl@ntNet,
+   GBIF fill and Save-with-common-name-only all preserved.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v50'; // shown in Settings — set by this file
+const APP_VERSION = 'v51'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -18,6 +19,7 @@ const DEFAULT_VIEW_M = 400;
 const DEFAULT_MINI_M = 200;
 
 const PLANT_OTHER = '__other__';
+const COMMON_OTHER = '__commonOther__';
 const PLANT_SUGGESTIONS = [
   'Giant knotweed', 'Bohemian knotweed', 'Giant hogweed',
   'Himalayan balsam', 'Himalayan knotweed', 'Giant rhubarb (Gunnera)',
@@ -367,14 +369,14 @@ async function init() {
     syncPlantOtherVisibility();
     const v = $('fPlantSel').value;
     const common = (v && v !== PLANT_OTHER) ? LATIN_TO_COMMON[v] : '';
-    if (common) $('fCommon').value = common;
+    if (common && !commonName()) setCommonValue(common);
     updateSizeVisibility();
   });
   on('fPlantOther', 'input', () => {
     updateSizeVisibility();
     const latin = $('fPlantOther').value.trim();
     const common = LATIN_TO_COMMON[latin];
-    if (common && !$('fCommon').value.trim()) $('fCommon').value = common;
+    if (common && !commonName()) setCommonValue(common);
   });
   document.querySelectorAll('#segTree button').forEach(b =>
     b.addEventListener('click', () => {
@@ -389,9 +391,10 @@ async function init() {
   on('fSpecies', 'change', () => {
     const latin = $('fSpecies').value;
     const common = latin ? LATIN_TO_COMMON[latin] : '';
-    if (common) $('fCommon').value = common;
+    if (common && !commonName()) setCommonValue(common);
   });
-  on('fCommon', 'input', onCommonInput);
+  on('fCommon', 'change', onCommonPick);
+  on('fCommonOther', 'input', onCommonOtherInput);
   on('fSpeciesType', 'input', onLatinTyped);
   on('fFollowup', 'change', updateFollowDateVisibility);
   on('locStatus', 'click', e => {
@@ -808,20 +811,47 @@ function fillSpecies() {
     if (latin) sel.append(new Option(latin, latin));
   }
 }
-function fillCommonList() {
-  const dl = $('commonList');
-  if (!dl) return;
-  dl.innerHTML = '';
-  const kind = currentKind();
-  const list = kind === 'invasive' ? INVASIVE_COMMONS
+function commonListFor(kind) {
+  return kind === 'invasive' ? INVASIVE_COMMONS
     : kind === 'native' ? NATIVE_COMMONS
     : kind === 'nonnative' ? NONNATIVE_TREES
     : kind === 'wildflower' ? WILDFLOWERS
     : kind === 'lichen' ? LICHEN_SUGGESTIONS : FUNGI_SUGGESTIONS;
-  for (const s of list) dl.append(new Option(s));
+}
+function fillCommonList() {
+  const sel = $('fCommon');
+  if (!sel) return;
+  const prev = sel.value;
+  sel.innerHTML = '';
+  sel.append(new Option('— choose —', ''));
+  for (const s of commonListFor(currentKind())) sel.append(new Option(s, s));
+  sel.append(new Option('Other…', COMMON_OTHER));
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  syncCommonOtherVisibility();
 }
 function syncPlantOtherVisibility() {
   $('plantOtherWrap').hidden = ($('fPlantSel').value !== PLANT_OTHER);
+}
+function syncCommonOtherVisibility() {
+  if ($('commonOtherWrap')) $('commonOtherWrap').hidden = ($('fCommon').value !== COMMON_OTHER);
+}
+function commonName() {
+  const sel = $('fCommon');
+  if (!sel) return '';
+  return sel.value === COMMON_OTHER ? $('fCommonOther').value.trim() : sel.value;
+}
+function setCommonValue(name) {
+  const sel = $('fCommon');
+  if (!sel) return;
+  if (!name) { sel.value = ''; syncCommonOtherVisibility(); return; }
+  if ([...sel.options].some(o => o.value === name)) {
+    sel.value = name;
+    syncCommonOtherVisibility();
+  } else {
+    sel.value = COMMON_OTHER;
+    $('fCommonOther').value = name;
+    syncCommonOtherVisibility();
+  }
 }
 function currentPlant() {
   return $('fPlantSel').value === PLANT_OTHER
@@ -839,7 +869,7 @@ function setPlant(name) {
     $('fPlantSel').value = latin;
     $('fPlantOther').value = '';
     $('plantOtherWrap').hidden = true;
-    if (!$('fCommon').value.trim()) $('fCommon').value = LATIN_TO_COMMON[latin];
+    if (!commonName()) setCommonValue(LATIN_TO_COMMON[latin]);
   } else {
     $('fPlantSel').value = PLANT_OTHER;
     $('fPlantOther').value = name || '';
@@ -854,38 +884,55 @@ function setSpeciesValue(name) {
   if (!opt) { opt = new Option(latin, latin); sel.append(opt); }
   sel.value = latin;
   const common = LATIN_TO_COMMON[latin];
-  if (common && !$('fCommon').value.trim()) $('fCommon').value = common;
+  if (common && !commonName()) setCommonValue(common);
 }
-/* two-way fill */
-function onCommonInput() {
-  const key = normKey($('fCommon').value);
-  if (!key) return;
-  const latin = COMMON_TO_LATIN_BY_KEY[key];
-  if (!latin) return;
+/* two-way fill: pick in Common dropdown -> species fills */
+function onCommonPick() {
+  syncCommonOtherVisibility();
+  const v = $('fCommon').value;
+  if (!v || v === COMMON_OTHER) return;
   const kind = currentKind();
+  const latin = COMMON_TO_LATIN_BY_KEY[normKey(v)];
   if (kind === 'invasive') {
-    const sel = $('fPlantSel');
-    if ([...sel.options].some(o => o.value === latin)) {
-      sel.value = latin;
-      $('fPlantOther').value = '';
-      $('plantOtherWrap').hidden = true;
-    } else {
-      sel.value = PLANT_OTHER;
-      $('fPlantOther').value = latin;
-      $('plantOtherWrap').hidden = false;
+    if (latin) {
+      const sel = $('fPlantSel');
+      if ([...sel.options].some(o => o.value === latin)) {
+        sel.value = latin;
+        $('fPlantOther').value = '';
+        $('plantOtherWrap').hidden = true;
+      } else {
+        sel.value = PLANT_OTHER;
+        $('fPlantOther').value = latin;
+        $('plantOtherWrap').hidden = false;
+      }
+      updateSizeVisibility();
     }
-    updateSizeVisibility();
   } else if (kind === 'native') {
-    const sel = $('fSpecies');
-    if ([...sel.options].some(o => o.value === latin)) sel.value = latin;
+    if (latin) {
+      const sel = $('fSpecies');
+      if ([...sel.options].some(o => o.value === latin)) sel.value = latin;
+    }
   } else {
-    $('fSpeciesType').value = latin;
+    /* no Latin table for this page — the common name doubles as the species entry */
+    if (!$('fSpeciesType').value.trim()) $('fSpeciesType').value = v;
+  }
+}
+function onCommonOtherInput() {
+  const t = $('fCommonOther').value.trim();
+  if (!t) return;
+  /* typed a known common name? snap to the list entry */
+  const latin = COMMON_TO_LATIN_BY_KEY[normKey(t)];
+  if (latin && [...$('fCommon').options].some(o => o.value === t)) {
+    $('fCommon').value = t;
+    $('fCommonOther').value = '';
+    syncCommonOtherVisibility();
+    onCommonPick();
   }
 }
 function onLatinTyped() {
   const latin = $('fSpeciesType').value.trim();
   const common = LATIN_TO_COMMON[latin];
-  if (common && !$('fCommon').value.trim()) $('fCommon').value = common;
+  if (common && !commonName()) setCommonValue(common);
 }
 function syncTreeSeg() {
   document.querySelectorAll('#segTree button').forEach(x =>
@@ -908,9 +955,7 @@ function updateKindFields() {
   $('typeWrap').hidden = (isInv || isNat);
   if (isNat) fillSpecies();
   if (!isInv && !isNat) {
-    const list = kind === 'nonnative' ? NONNATIVE_TREES
-      : kind === 'wildflower' ? WILDFLOWERS
-      : kind === 'lichen' ? LICHEN_SUGGESTIONS : FUNGI_SUGGESTIONS;
+    const list = commonListFor(kind);
     const dl = $('speciesTypeList');
     dl.innerHTML = '';
     for (const s of list) dl.append(new Option(s, s));
@@ -1201,7 +1246,7 @@ async function webFill() {
   if (kind === 'invasive') species = currentPlant();
   else if (kind === 'native') species = $('fSpecies').value.trim();
   else species = $('fSpeciesType').value.trim();
-  const commonIn = $('fCommon').value.trim();
+  const commonIn = commonName();
   const queries = [];
   if (species) queries.push(species);
   if (commonIn && normKey(commonIn) !== normKey(species)) queries.push(commonIn);
@@ -1268,7 +1313,7 @@ async function webFill() {
     if (kind === 'invasive') setPlant(latin);
     else if (kind === 'native') setSpeciesValue(latin);
     else $('fSpeciesType').value = latin;
-    if (!$('fCommon').value.trim() && common) $('fCommon').value = common;
+    if (!commonName() && common) setCommonValue(common);
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       const notes = $('fNotes').value;
@@ -1531,7 +1576,7 @@ function confirmIdentification(kind) {
   if (kind === 'invasive') setPlant(latin);
   else if (kind === 'native') setSpeciesValue(latin);
   else $('fSpeciesType').value = latin;
-  $('fCommon').value = common || '';
+  if (common) setCommonValue(common);   /* Pl@ntNet's common name wins if given */
   const links = idLinks(r);
   if (links) $('fNotes').value = links;
   photos = [idPhoto];
@@ -1589,7 +1634,7 @@ function repeatLast() {
     organ: last.id_organ || '', score: last.id_score ?? null,
     source: last.id_source || '', gbif: last.gbif_id || ''
   } : null;
-  $('fCommon').value = last.common || '';
+  setCommonValue(last.common || '');
   $('fGrowth').value = last.growth || '';
   $('fLichenColour').value = last.lichen_colour || '';
   $('fMethod').value = last.method || METHODS[0];
@@ -1631,7 +1676,7 @@ async function saveRecord() {
   } else {
     plant = $('fSpeciesType').value.trim();
   }
-  const commonForSave = $('fCommon').value.trim();
+  const commonForSave = commonName();
   if (!plant && commonForSave) plant = commonForSave;
   if (!plant) {
     toast('Please enter a common or species name.');
@@ -1732,7 +1777,6 @@ function resetForm() {
   $('recordForm').reset();
   syncKeepNotesBox();
   $('fDatetime').value = nowForInput();
-  $('fCommon').value = '';
   $('fGrowth').value = '';
   $('fLichenColour').value = '';
   logPage = 'inv'; treeKind = 'native'; fungiSel = 'fungi';
@@ -1742,6 +1786,7 @@ function resetForm() {
   $('plantOtherWrap').hidden = true;
   $('fSpecies').value = '';
   $('fSpeciesType').value = '';
+  $('fCommonOther').value = '';
   $('fFollowDate').value = '';
   updateFollowDateVisibility();
   renderThumbs();
@@ -1755,6 +1800,7 @@ function resetForm() {
   setCountType('approx');
   setDensity('');
   updateKindFields();
+  setCommonValue('');
   showLocStatus();
 }
 
@@ -1944,7 +1990,7 @@ function editRecord(id) {
     dtv = dtv + 'T' + pad(n.getHours()) + ':' + pad(n.getMinutes());
   }
   $('fDatetime').value = dtv.slice(0, 16);
-  $('fCommon').value = r.common || '';
+  setCommonValue(r.common || '');
   $('fGrowth').value = r.growth || '';
   $('fLichenColour').value = r.lichen_colour || '';
   $('fMethod').value = r.method || METHODS[0];
