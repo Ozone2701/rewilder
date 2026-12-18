@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v43)
+   Rewilder — app.js (v45)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v43: Mushroom own kind/colour; Lichen own page (growth form+colour);
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v43'; // shown in Settings — set by this file
+const APP_VERSION = 'v45'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -319,7 +319,7 @@ async function init() {
   /* form + save wiring */
   on('recordForm', 'submit', (e) => { e.preventDefault(); saveRecord(); });
   on('btnSaveFab', 'click', () => saveRecord());
-  on('btnCancelEdit', 'click', resetForm);
+  on('btnCancelEdit', 'click', () => { resetForm(); showTab('map'); });
   on('fPlantSel', 'change', () => {
     syncPlantOtherVisibility();
     updateSizeVisibility();
