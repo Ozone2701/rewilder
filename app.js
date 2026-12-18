@@ -1,14 +1,14 @@
 /* =====================================================================
-   Rewilder — app.js (v33)
+   Rewilder — app.js (v35)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v33: new map flow (category chooser -> pin/area/hedge), marker
+   v35: new map flow (category chooser -> pin/area/hedge), marker
    visibility pop-out, default map view settings, hide-pages setting,
    glass map overlays, fungi page slimmed.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v34'; // shown in Settings — set by this file
+const APP_VERSION = 'v35'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -83,7 +83,7 @@ const CAT_META = {
   lichen:     { label: 'Lichen' }
 };
 const CAT_STYLE = {
-  invasive:   { stroke: '#5b87ad', fill: '#aecde9' },
+  invasive:   { stroke: '#c62828', fill: '#f5b7b1' },
   native:     { stroke: '#5d8f60', fill: '#b7d6b2' },
   nonnative:  { stroke: '#c99a4b', fill: '#f4ddb0' },
   wildflower: { stroke: '#9a6bb5', fill: '#dcc6ea' },
