@@ -43,7 +43,6 @@
 
     <div id="mapOver">
       <div id="chipsMap" class="chips">
-        <!-- Pl@ntNet identify buttons -->
         <button id="btnId" class="idbtn" type="button" aria-label="Identify plant with Pl@ntNet">
           <svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><path d="M8.6 15.2c-.3-3.4 2-5.8 5.6-5.7.3 3.3-2 5.9-5.6 5.7z"/><path d="M8.6 15.2c1.5-2.6 3.2-4.2 5.6-5.7"/></svg>
         </button>
@@ -58,6 +57,7 @@
         <button type="button" data-kind="nonnative" class="mchip">Non-native tree</button>
         <button type="button" data-kind="wildflower" class="mchip">Flowers</button>
         <button type="button" data-kind="fungi" class="mchip">Fungi</button>
+        <button type="button" data-kind="mushroom" class="mchip">Mushroom</button>
         <button type="button" data-kind="lichen" class="mchip">Lichen</button>
       </div>
     </div>
@@ -93,6 +93,7 @@
       <button type="button" class="prow" data-vis="nonnative"><span class="dot" style="background:#f4ddb0"></span>Non-native</button>
       <button type="button" class="prow" data-vis="wildflower"><span class="dot" style="background:#dcc6ea"></span>Flowers</button>
       <button type="button" class="prow" data-vis="fungi"><span class="dot" style="background:#dcc8b4"></span>Fungi</button>
+      <button type="button" class="prow" data-vis="mushroom"><span class="dot" style="background:#f8c9a0"></span>Mushroom</button>
       <button type="button" class="prow" data-vis="lichen"><span class="dot" style="background:#bfe0de"></span>Lichen</button>
       <button type="button" class="prow all" id="popAll">Show all</button>
       <button type="button" class="prow" id="popFollow">Follow-up only</button>
@@ -127,8 +128,17 @@
       <p class="hint">Copies previously entered information. Fresh date/time and a new GPS
       position will be added. Photos are never copied — notes only if “Keep notes” is ticked.</p>
 
+      <div id="commonWrap">
+        <label for="fCommon">Common name</label>
+        <input id="fCommon" placeholder="e.g. Primrose" autocomplete="off">
+      </div>
+
+      <button id="btnWebFill" type="button" class="btn">Fill details from web (GBIF)</button>
+      <p class="hint">Looks up the species name above/left on GBIF and fills the common
+      name, family, GBIF number and a web link. Needs internet.</p>
+
       <div id="panelInv">
-        <label for="fPlantSel">Invasive Plant</label>
+        <label for="fPlantSel">Invasive Plant (Latin name)</label>
         <select id="fPlantSel"></select>
         <div id="plantOtherWrap" hidden>
           <label for="fPlantOther">Other invasive plants</label>
@@ -145,7 +155,7 @@
           <button type="button" data-tk="wildflower">Wildflowers &amp; plants</button>
         </div>
         <div id="speciesWrap">
-          <label for="fSpecies">Choose species</label>
+          <label for="fSpecies">Choose species (Latin name)</label>
           <select id="fSpecies"></select>
         </div>
       </div>
@@ -155,19 +165,41 @@
         <div class="seg wrap" id="segFungi">
           <button type="button" data-ft="fungi" class="active">Fungi</button>
           <button type="button" data-ft="mushroom">Mushroom</button>
-          <button type="button" data-ft="lichen">Lichen</button>
         </div>
       </div>
 
-      <div id="typeWrap" hidden>
-        <label for="fSpeciesType" id="typeLabel">Species name</label>
-        <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
-        <datalist id="speciesTypeList"></datalist>
+      <div id="panelLichen" hidden>
+        <label for="fGrowth">Growth form</label>
+        <select id="fGrowth">
+          <option value="">Not recorded</option>
+          <option>Fruticose — tufted, shrub-like, branching</option>
+          <option>Foliose — flat, leaf-like lobes</option>
+          <option>Crustose — crust-like, tightly attached</option>
+          <option>Squamulose — small scale-like flakes</option>
+          <option>Leprose — powdery</option>
+          <option>Gelatinous — jelly-like</option>
+          <option>Filamentous — stringy or matted</option>
+          <option>Byssoid — wispy, like teased wool</option>
+          <option>Structureless — no distinct form</option>
+        </select>
+        <label for="fLichenColour">Colour</label>
+        <select id="fLichenColour">
+          <option value="">Not recorded</option>
+          <option>Grey</option>
+          <option>Grey-green</option>
+          <option>Yellow-green</option>
+          <option>Yellow</option>
+          <option>Orange</option>
+          <option>Brown</option>
+          <option>White</option>
+          <option>Black</option>
+        </select>
       </div>
 
-      <div id="commonWrap">
-        <label for="fCommon">Common name</label>
-        <input id="fCommon" placeholder="e.g. Primrose" autocomplete="off">
+      <div id="typeWrap" hidden>
+        <label for="fSpeciesType" id="typeLabel">Species name (Latin)</label>
+        <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
+        <datalist id="speciesTypeList"></datalist>
       </div>
 
       <label for="fDatetime">Date &amp; time</label>
@@ -362,7 +394,8 @@
       <h3>Pages</h3>
       <label class="check"><input id="pgInv" type="checkbox"> Invasives</label>
       <label class="check"><input id="pgTree" type="checkbox"> Trees &amp; plants</label>
-      <label class="check"><input id="pgFungi" type="checkbox"> Fungi &amp; lichen</label>
+      <label class="check"><input id="pgFungi" type="checkbox"> Fungi &amp; mushroom</label>
+      <label class="check"><input id="pgLichen" type="checkbox"> Lichen</label>
       <label class="check"><input id="pgList" type="checkbox"> Records</label>
       <p class="hint">Untick to hide a page. Map and Settings always stay. Hidden tabs and
       their buttons on the map disappear.</p>
@@ -405,9 +438,9 @@
 
 </main>
 
-<!-- floating save (log pages only) -->
+<!-- floating save / cancel (log pages only) -->
 <div id="saveFab" hidden>
-  <button id="btnCancelEdit" type="button" class="btn" hidden>Cancel</button>
+  <button id="btnCancelEdit" type="button" class="btn">Cancel</button>
   <button id="btnSaveFab" type="button" class="btn primary">
     <svg viewBox="0 0 24 24" class="i btnico"><polyline points="20 6 9 17 4 12"/></svg>
     Save record
@@ -430,6 +463,10 @@
   <button type="button" data-tab="fungi">
     <svg viewBox="0 0 24 24" class="i"><path d="M4 12a8 8 0 0 1 16 0z"/><path d="M9 12v6a2 2 0 0 0 4 0v-6"/></svg>
     <span>Fungi</span>
+  </button>
+  <button type="button" data-tab="lichen">
+    <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="3"/><circle cx="15" cy="14" r="4"/></svg>
+    <span>Lichen</span>
   </button>
   <button type="button" data-tab="list">
     <svg viewBox="0 0 24 24" class="i"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
