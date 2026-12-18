@@ -165,7 +165,19 @@
         <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
         <datalist id="speciesTypeList"></datalist>
       </div>
+      <div id="typeWrap" hidden>
+        <label for="fSpeciesType" id="typeLabel">Species name</label>
+        <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
+        <datalist id="speciesTypeList"></datalist>
+      </div>
 
+      <!-- v40: common name on every log page -->
+      <div id="commonWrap">
+        <label for="fCommon">Common name</label>
+        <input id="fCommon" placeholder="e.g. Primrose" autocomplete="off">
+      </div>
+
+      <label for="fDatetime">Date &amp; time</label>
       <label for="fDatetime">Date &amp; time</label>
       <input id="fDatetime" type="datetime-local">
 
