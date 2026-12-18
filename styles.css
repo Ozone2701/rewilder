@@ -418,3 +418,21 @@ table.detail td { padding: 7px 0; }
 }
 .idtxt { flex: 1; min-width: 0; font-size: .95rem; }
 .idtxt small { color: var(--sub); }
+/* ---------- Pl@ntNet result cards with reference photos (v39) ---------- */
+.idcard {
+  display: block; width: 100%; text-align: left;
+  border: 2px solid var(--line); border-radius: 14px;
+  background: var(--field); color: var(--ink);
+  padding: 8px; margin-bottom: 10px;
+}
+.idcard.sel { border-color: var(--green); background: var(--sage); }
+.idthumbs { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 6px; }
+.idthumbs img {
+  width: 88px; height: 88px; object-fit: cover;
+  border-radius: 8px; flex: 0 0 auto;
+}
+.idrow { display: flex; align-items: flex-start; gap: 10px; }
+.idnames { flex: 1; min-width: 0; font-size: .95rem; }
+.idcommon { color: var(--leaf); font-weight: 700; }
+.idfamily { color: var(--sub); font-size: .8rem; margin-top: 2px; }
+.idcredit { color: var(--sub); font-size: .68rem; margin-top: 4px; }
