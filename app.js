@@ -1,11 +1,11 @@
 /* =====================================================================
-   Rewilder — app.js (v26)
+   Rewilder — app.js (v30)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v29'; // shown in Settings — set by this file
+const APP_VERSION = 'v30'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -245,6 +245,8 @@ let locBusy = false;
 let pinGps = { flag: false, acc: null };
 let formPin = null;
 let formPinStash = null;
+let headingOn = false, headingVal = null, followHeading = false;
+let geoWatchId = null, puckMarker = null, puckAccCircle = null;
 
 /* ---------- Init ---------- */
 async function init() {
@@ -329,6 +331,7 @@ async function init() {
 
   /* map wiring */
   on('btnLocate', 'click', locateOnMap);
+  on('btnCompass', 'click', onCompassTap);
   on('btnBase', 'click', toggleBase);
   on('btnLogWork', 'click', () => showTab(logPage));
   document.querySelectorAll('#segPick button').forEach(b =>
@@ -684,10 +687,7 @@ function useGPS() {
     toast('GPS needs a secure (HTTPS) page — use Edit pin instead for now.');
     return;
   }
-  if (pickMode) {
-    clearTempPick(); pickMode = null;
-    $('pickPanel').hidden = true; $('chipsMap').hidden = false;
-  }
+  if (pickMode) endPickSessionUI();
   locCentered = false;
   removeFormPin();
   $('btnGPS').disabled = true;
@@ -1135,6 +1135,12 @@ function ensureMap() {
   $('btnBase').innerHTML = ICO.layers;
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
+  map.on('dragstart', () => {
+    if (headingOn && followHeading) {
+      followHeading = false;
+      toast('Following paused — tap the compass button to re-centre.');
+    }
+  });
   renderMapMarkers();
 }
 function toggleBase() {
@@ -1209,6 +1215,8 @@ function startPickSession() {
   stashFormPin();
   $('chipsMap').hidden = true;
   $('pickPanel').hidden = false;
+  $('btnLogWork').hidden = true;
+  followHeading = false;
   if (draftPoly && draftPoly.length >= 3) {
     setPickMode('area');
     for (const p of draftPoly) addVertex(L.latLng(p[0], p[1]));
@@ -1232,13 +1240,10 @@ function setPickMode(m) {
   lastPickMode = m;
   document.querySelectorAll('#segPick button').forEach(x =>
     x.classList.toggle('active', x.dataset.mode === m));
-  $('areaTools').hidden = (m === 'point');
-  $('areaReadout').hidden = (m === 'point');
-  $('pickHint').textContent = m === 'area' ? 'Tap each corner. Drag dots to adjust.'
-    : m === 'line' ? 'Tap along the hedge — one tap per bend. Drag dots to adjust.'
-    : 'Tap the map to place the point.';
-  $('btnPickDone').textContent = m === 'area' ? 'Use this area'
-    : m === 'line' ? 'Use this line' : 'Use this location';
+  const isPoint = (m === 'point');
+  $('btnUndoVertex').hidden = isPoint;
+  $('btnClearShape').hidden = isPoint;
+  $('areaReadout').hidden = isPoint;
   clearTempPick();
 }
 function placePointMarker(latlng, gpsAcc = null) {
@@ -1313,6 +1318,8 @@ function endPickSessionUI() {
   locCentered = false;
   $('pickPanel').hidden = true;
   $('chipsMap').hidden = false;
+  $('btnLogWork').hidden = false;
+  if (headingOn) followHeading = true;
   clearTempPick();
 }
 function confirmPick() {
@@ -1401,14 +1408,10 @@ function locateOnMap() {
       if (!pickMode) {
         startPickSession();
         placePointMarker(ll, acc);
-        $('pickHint').textContent =
-          'Red pin = fresh GPS fix. Drag to adjust, then tap “Use this location”.';
         map.setView(ll, Math.max(map.getZoom(), 16));
         toast(`GPS pin dropped (±${acc} m) — drag to adjust, then tap “Use this location”.`);
       } else {
         placePointMarker(ll, acc);
-        $('pickHint').textContent =
-          'Red pin = fresh GPS fix. Drag to adjust, then tap “Use this location”.';
         map.setView(ll, Math.max(map.getZoom(), 16));
         toast(`GPS pin moved to fresh fix (±${acc} m).`);
       }
@@ -1419,6 +1422,95 @@ function locateOnMap() {
     },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
+}
+
+/* ---------- Compass puck (blue dot + heading cone, v30) ---------- */
+let coneDeg = 0;
+function puckIcon() {
+  return L.divIcon({
+    className: '',
+    html: '<div class="puck">' +
+      '<svg class="puck-cone" viewBox="0 0 100 100"><path d="M50 50 L35 8.7 A44 44 0 0 1 65 8.7 Z"/></svg>' +
+      '<div class="puck-dot"></div></div>',
+    iconSize: [56, 56], iconAnchor: [28, 28]
+  });
+}
+function shortestTurn(target) {
+  let d = (target - coneDeg) % 360;
+  if (d > 180) d -= 360;
+  if (d < -180) d += 360;
+  return coneDeg + d;
+}
+function rotateCone() {
+  const el = puckMarker && puckMarker.getElement();
+  const cone = el && el.querySelector('.puck-cone');
+  if (cone) cone.style.transform = `rotate(${coneDeg}deg)`;
+}
+function onOrientation(e) {
+  let h = null;
+  if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
+    h = e.webkitCompassHeading;            // iOS Safari true heading
+  } else if (e.alpha != null) {
+    h = (360 - e.alpha) % 360;             // Android fallback
+  }
+  if (h == null) return;
+  headingVal = Math.round(h);
+  coneDeg = shortestTurn(headingVal);
+  rotateCone();
+}
+function setPuck(ll, acc) {
+  if (!map) return;
+  if (!puckMarker) {
+    puckMarker = L.marker(ll, { icon: puckIcon(), interactive: false, zIndexOffset: 500 })
+      .addTo(map);
+  } else puckMarker.setLatLng(ll);
+  if (acc != null) {
+    if (!puckAccCircle) {
+      puckAccCircle = L.circle(ll, {
+        radius: acc, color: '#1e88e5', weight: 1,
+        fillColor: '#1e88e5', fillOpacity: 0.10, interactive: false
+      }).addTo(map);
+    } else { puckAccCircle.setLatLng(ll); puckAccCircle.setRadius(acc); }
+  }
+  if (followHeading && !pickMode) map.panTo(ll, { animate: true, duration: 0.5 });
+}
+async function onCompassTap() {
+  if (headingOn) {
+    if (!followHeading) {
+      followHeading = true;
+      if (puckMarker) map.panTo(puckMarker.getLatLng(), { animate: true });
+      toast('Following your movement again.');
+    } else {
+      stopHeadingTracking();
+      toast('Compass off.');
+    }
+    return;
+  }
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' &&
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission(); // iOS: tap-only
+      if (res !== 'granted') { toast('Compass permission denied.'); return; }
+    }
+  } catch { toast('Compass not available on this device.'); return; }
+  headingOn = true; followHeading = true;
+  $('btnCompass').classList.add('on');
+  window.addEventListener('deviceorientation', onOrientation, true);
+  geoWatchId = navigator.geolocation.watchPosition(
+    (pos) => setPuck(L.latLng(pos.coords.latitude, pos.coords.longitude),
+                     Math.round(pos.coords.accuracy)),
+    () => {},
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+  );
+  toast('Blue dot on — cone appears when the compass is available.');
+}
+function stopHeadingTracking() {
+  headingOn = false; followHeading = false;
+  window.removeEventListener('deviceorientation', onOrientation, true);
+  if (geoWatchId != null) { navigator.geolocation.clearWatch(geoWatchId); geoWatchId = null; }
+  if (puckMarker && map) { map.removeLayer(puckMarker); puckMarker = null; }
+  if (puckAccCircle && map) { map.removeLayer(puckAccCircle); puckAccCircle = null; }
+  $('btnCompass').classList.remove('on');
 }
 
 /* ---------- Exports, backup, restore ---------- */
