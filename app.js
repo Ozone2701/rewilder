@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v47)
+   Rewilder — app.js (v48)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v43: Mushroom own kind/colour; Lichen own page (growth form+colour);
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v47'; // shown in Settings — set by this file
+const APP_VERSION = 'v48'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -1076,6 +1076,7 @@ function resizeImage(file, maxDim, quality) {
 }
 
 /* ---------- GBIF web-fill ---------- */
+const GBIF_BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 async function webFill() {
   const kind = currentKind();
   let species = '';
@@ -1094,6 +1095,7 @@ async function webFill() {
   let m = null;
   try {
     for (const q of queries) {
+      /* 1: exact scientific-name match */
       const t = await fetch('https://api.gbif.org/v1/species/match?name=' +
         encodeURIComponent(q)).then(r => r.json());
       if (t && t.usageKey && t.matchType !== 'NONE') {
@@ -1102,9 +1104,21 @@ async function webFill() {
               family: t.family || '' };
         break;
       }
+      /* 2: backbone search — match against common (vernacular) names */
       const s = await fetch('https://api.gbif.org/v1/species/search?q=' +
-        encodeURIComponent(q) + '&status=ACCEPTED&limit=10').then(r => r.json());
-      const hit = (s.results || []).find(r => r.usageKey);
+        encodeURIComponent(q) + '&datasetKey=' + GBIF_BACKBONE + '&limit=300')
+        .then(r => r.json());
+      const res = s.results || [];
+      const nq = q.toLowerCase();
+      const vn = (x) => (x.vernacularNames || [])
+        .map(v => String(v.vernacularName || '').toLowerCase());
+      const plant = (x) => x.kingdom === 'Plantae';
+      const hit =
+        res.find(x => plant(x) && vn(x).includes(nq)) ||
+        res.find(x => vn(x).includes(nq)) ||
+        res.find(x => plant(x) && (x.canonicalName || '').toLowerCase() === nq) ||
+        res.find(x => plant(x) && vn(x).some(v => v.split(/[\s-]+/).includes(nq))) ||
+        res.find(x => plant(x) && (x.canonicalName || '').toLowerCase().includes(nq));
       if (hit) {
         m = { usageKey: hit.usageKey,
               canonicalName: hit.canonicalName || hit.scientificName,
@@ -1484,14 +1498,14 @@ function repeatLast() {
 async function saveRecord() {
   const kind = currentKind();
   const datetime = $('fDatetime').value;
-  let plant;
+    let plant;
   if (kind === 'invasive') plant = currentPlant();
   else if (kind === 'native') plant = $('fSpecies').value;
   else plant = $('fSpeciesType').value.trim();
+  const commonForSave = $('fCommon').value.trim();
+  if (!plant && commonForSave) plant = commonForSave;   /* common name alone is OK */
   if (!plant) {
-    toast(kind === 'invasive'
-      ? 'Please choose an invasive plant, or type the species under “Other”.'
-      : 'Please enter the species name.');
+    toast('Please enter a common or species name.');
     return;
   }
   if (!datetime) { toast('Please set the date and time.'); return; }
