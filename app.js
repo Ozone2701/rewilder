@@ -1,14 +1,14 @@
 /* =====================================================================
-   Rewilder — app.js (v31)
+   Rewilder — app.js (v33)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v31: new map flow (category chooser -> pin/area/hedge), marker
+   v33: new map flow (category chooser -> pin/area/hedge), marker
    visibility pop-out, default map view settings, hide-pages setting,
    glass map overlays, fungi page slimmed.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v31'; // shown in Settings — set by this file
+const APP_VERSION = 'v33'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
