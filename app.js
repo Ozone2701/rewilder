@@ -1150,10 +1150,12 @@ async function webFill() {
     else if (kind === 'native') setSpeciesValue(latin);
     else $('fSpeciesType').value = latin;
     if (!$('fCommon').value.trim() && common) $('fCommon').value = common;
-    const link = 'https://www.gbif.org/species/' + m.usageKey;
-    const notes = $('fNotes').value;
-    if (!notes.includes(link)) {
-      $('fNotes').value = notes ? notes.replace(/\s*$/, '') + '\n' + link : link;
+    if (m.usageKey) {
+      const link = 'https://www.gbif.org/species/' + m.usageKey;
+      const notes = $('fNotes').value;
+      if (!notes.includes(link)) {
+        $('fNotes').value = notes ? notes.replace(/\s*$/, '') + '\n' + link : link;
+      }
     }
     toast(`Filled from GBIF: ${m.canonicalName}${common ? ` (${common})` : ''}`);
   } catch {
