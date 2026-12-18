@@ -770,11 +770,6 @@ function setSpeciesValue(name) {
   if (!opt) { opt = new Option(name, name); sel.append(opt); }
   sel.value = name;
 }
-function fillSpecies() {
-  const sel = $('fSpecies');
-  sel.innerHTML = '';
-  for (const s of NATIVE_TREES) sel.append(new Option(s, s));
-}
 function syncTreeSeg() {
   document.querySelectorAll('#segTree button').forEach(x =>
     x.classList.toggle('active', x.dataset.tk === treeKind));
