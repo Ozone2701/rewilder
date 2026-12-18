@@ -1,18 +1,19 @@
 /* =====================================================================
-   Rewilder — app.js (v42)
+   Rewilder — app.js (v43)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v37: Pl@ntNet photo identification (key in Settings, per device).
+   v43: Mushroom own kind/colour; Lichen own page (growth form+colour);
+   Save+Cancel always on log pages; GBIF web-fill; common name first;
+   mini-map respects width setting.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v42'; // shown in Settings — set by this file
+const APP_VERSION = 'v43'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
 const MAP_MAX_ZOOM = 22;
 const MAP_NATIVE_ZOOM = 19;
-const PREVIEW_POINT_M = 100;
 const DEFAULT_PLANT = 'Rhododendron ponticum';
 const DEFAULT_VIEW_M = 400;
 const DEFAULT_MINI_M = 200;
@@ -78,6 +79,7 @@ const CAT_META = {
   nonnative:  { label: 'Non-native tree' },
   wildflower: { label: 'Wildflowers & plants' },
   fungi:      { label: 'Fungi' },
+  mushroom:   { label: 'Mushroom' },
   lichen:     { label: 'Lichen' }
 };
 const CAT_STYLE = {
@@ -86,16 +88,25 @@ const CAT_STYLE = {
   nonnative:  { stroke: '#c99a4b', fill: '#f4ddb0' },
   wildflower: { stroke: '#9a6bb5', fill: '#dcc6ea' },
   fungi:      { stroke: '#a0785a', fill: '#dcc8b4' },
+  mushroom:   { stroke: '#d96c2c', fill: '#f8c9a0' },
   lichen:     { stroke: '#4e8f8b', fill: '#bfe0de' }
 };
 const FOLLOWUP_STROKE = '#d84315';
 const KINDS = Object.keys(CAT_META);
 const MAX_PHOTOS = 4;
 
-/* ---------- Pl@ntNet (v37) ---------- */
+/* ---------- Pl@ntNet ---------- */
 const PLANTNET_PROJECT = 'all';
 const PLANTNET_ORGANS = ['leaf', 'flower', 'fruit', 'bark', 'other'];
 const ID_CATS = ['invasive', 'native', 'nonnative', 'wildflower'];
+
+const ORGAN_EXAMPLES = {
+  leaf:    'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ef/Holly_leaf_closeup.jpg/250px-Holly_leaf_closeup.jpg',
+  flower:  'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/White_Trillium_Trillium_grandiflorum_Flower_Closeup_3008px.jpg/250px-White_Trillium_Trillium_grandiflorum_Flower_Closeup_3008px.jpg',
+  fruit:   'https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fe/Laden_hedgerow._-_geograph.org.uk_-_73653.jpg/250px-Laden_hedgerow._-_geograph.org.uk_-_73653.jpg',
+  bark:    'https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ee/Oak_tree_bark_texture.jpg/250px-Oak_tree_bark_texture.jpg',
+  other:   'https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/Hedges_near_Lower_Bowcombe_-_geograph.org.uk_-_233386.jpg/250px-Hedges_near_Lower_Bowcombe_-_geograph.org.uk_-_233386.jpg'
+};
 
 const PIN_BLUE = '#1565c0';
 function pinIcon(color) {
@@ -114,9 +125,7 @@ const ICO = {
   cam: '<svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
   pin: '<svg viewBox="0 0 24 24" class="i"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
   sun: '<svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
-  moon: '<svg viewBox="0 0 24 24" class="i"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>',
-  idcam: '<svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><path d="M8.6 15.2c-.3-3.4 2-5.8 5.6-5.7.3 3.3-2 5.9-5.6 5.7z"/><path d="M8.6 15.2c1.5-2.6 3.2-4.2 5.6-5.7"/></svg>',
-  gallery: '<svg viewBox="0 0 24 24" class="i"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>'
+  moon: '<svg viewBox="0 0 24 24" class="i"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>'
 };
 
 function on(id, ev, fn) {
@@ -268,17 +277,17 @@ let setCentreMode = false;
 let mapInitialised = false;
 let locBusy = false;
 let markerVis = {
-  invasive: true, native: true, nonnative: true,
-  wildflower: true, fungi: true, lichen: true
+  invasive: true, native: true, nonnative: true, wildflower: true,
+  fungi: true, mushroom: true, lichen: true
 };
 let headingOn = false, headingVal = null, followHeading = false;
 let geoWatchId = null, puckMarker = null;
-/* Pl@ntNet state (v37) */
-let idPhoto = null;        // dataURL of the photo being identified
+/* Pl@ntNet state */
+let idPhoto = null;
 let idResults = [];
 let idPickIdx = -1;
 let idOrgan = 'leaf';
-let draftId = null;        // {latin, latin_author, common, family, organ, score, source}
+let draftId = null;
 
 /* ---------- Init ---------- */
 async function init() {
@@ -310,6 +319,7 @@ async function init() {
   /* form + save wiring */
   on('recordForm', 'submit', (e) => { e.preventDefault(); saveRecord(); });
   on('btnSaveFab', 'click', () => saveRecord());
+  on('btnCancelEdit', 'click', resetForm);
   on('fPlantSel', 'change', () => {
     syncPlantOtherVisibility();
     updateSizeVisibility();
@@ -342,8 +352,8 @@ async function init() {
   });
   on('btnGPS', 'click', gpsForForm);
   on('btnPickMap', 'click', pickOnMap);
-  on('btnCancelEdit', 'click', resetForm);
   on('btnRepeatLast', 'click', repeatLast);
+  on('btnWebFill', 'click', webFill);
   on('measureToggle', 'click', toggleMeasure);
   document.querySelectorAll('#segSize button').forEach(b =>
     b.addEventListener('click', () => setSize(b.dataset.size)));
@@ -394,7 +404,7 @@ async function init() {
   });
   on('popFollow', 'click', toggleFollowFilter);
 
-  /* Pl@ntNet wiring (v37) */
+  /* Pl@ntNet wiring */
   on('btnId', 'click', toggleIdButtons);
   on('btnIdGallery', 'click', () => startIdentify('gallery'));
   on('btnIdCam', 'click', () => startIdentify('camera'));
@@ -429,7 +439,8 @@ async function init() {
       localStorage.setItem('farm-miniw', Math.max(20, +mwIn.value || DEFAULT_MINI_M));
     });
   }
-  const pgMap = { pgInv: 'inv', pgTree: 'tree', pgFungi: 'fungi', pgList: 'list' };
+  const pgMap = { pgInv: 'inv', pgTree: 'tree', pgFungi: 'fungi',
+                  pgLichen: 'lichen', pgList: 'list' };
   for (const [id] of Object.entries(pgMap)) on(id, 'change', saveHiddenPages);
 
   /* export wiring */
@@ -486,7 +497,7 @@ function onTownlandTyped() {
   updateChip();
 }
 
-/* ---------- Default map view (Settings) ---------- */
+/* ---------- Default map view ---------- */
 function defaultCentre() {
   try {
     const c = JSON.parse(localStorage.getItem('farm-centre') || 'null');
@@ -534,13 +545,14 @@ function clearDefaultCentre() {
   toast('Centre cleared — app default will be used.');
 }
 
-/* ---------- Hidden pages (Settings) ---------- */
+/* ---------- Hidden pages ---------- */
 function loadHiddenPagesIntoBoxes() {
   const s = localStorage.getItem('farm-hidden-pages') || '';
   const set = new Set(s.split(',').filter(Boolean));
   if ($('pgInv')) $('pgInv').checked = !set.has('inv');
   if ($('pgTree')) $('pgTree').checked = !set.has('tree');
   if ($('pgFungi')) $('pgFungi').checked = !set.has('fungi');
+  if ($('pgLichen')) $('pgLichen').checked = !set.has('lichen');
   if ($('pgList')) $('pgList').checked = !set.has('list');
 }
 function saveHiddenPages() {
@@ -548,6 +560,7 @@ function saveHiddenPages() {
   if ($('pgInv') && !$('pgInv').checked) arr.push('inv');
   if ($('pgTree') && !$('pgTree').checked) arr.push('tree');
   if ($('pgFungi') && !$('pgFungi').checked) arr.push('fungi');
+  if ($('pgLichen') && !$('pgLichen').checked) arr.push('lichen');
   if ($('pgList') && !$('pgList').checked) arr.push('list');
   localStorage.setItem('farm-hidden-pages', arr.join(','));
   applyHiddenPages();
@@ -555,16 +568,19 @@ function saveHiddenPages() {
 function hiddenPages() {
   const s = localStorage.getItem('farm-hidden-pages') || '';
   const set = new Set(s.split(',').filter(Boolean));
-  return { inv: set.has('inv'), tree: set.has('tree'), fungi: set.has('fungi'), list: set.has('list') };
+  return { inv: set.has('inv'), tree: set.has('tree'),
+           fungi: set.has('fungi'), lichen: set.has('lichen'), list: set.has('list') };
 }
 function applyHiddenPages() {
   const h = hiddenPages();
-  const tabHide = { inv: h.inv, tree: h.tree, fungi: h.fungi, list: h.list };
+  const tabHide = { inv: h.inv, tree: h.tree, fungi: h.fungi,
+                    lichen: h.lichen, list: h.list };
   document.querySelectorAll('.tabbar button').forEach(b => {
     if (b.dataset.tab in tabHide) b.hidden = tabHide[b.dataset.tab];
   });
   const kindHide = { invasive: h.inv, native: h.tree, nonnative: h.tree,
-                     wildflower: h.tree, fungi: h.fungi, lichen: h.fungi };
+                     wildflower: h.tree, fungi: h.fungi, mushroom: h.fungi,
+                     lichen: h.lichen };
   document.querySelectorAll('#chipsMap [data-kind]').forEach(b => {
     b.hidden = !!kindHide[b.dataset.kind];
   });
@@ -577,6 +593,7 @@ function applyHiddenPages() {
   if ((curTab === 'inv' && tabHide.inv) ||
       (curTab === 'tree' && tabHide.tree) ||
       (curTab === 'fungi' && tabHide.fungi) ||
+      (curTab === 'lichen' && tabHide.lichen) ||
       (curTab === 'list' && tabHide.list)) {
     showTab('map');
   }
@@ -584,9 +601,15 @@ function applyHiddenPages() {
 
 async function refresh() {
   records = await dbAll();
+  /* v43 migration: old mushroom records get their own kind */
   for (const r of records) {
+    let changed = false;
     const fixed = HEALTH_RENAME[r.health];
-    if (fixed) { r.health = fixed; await dbPut(r); }
+    if (fixed) { r.health = fixed; changed = true; }
+    if (r.kind === 'fungi' && r.fungi_type === 'Mushroom') {
+      r.kind = 'mushroom'; changed = true;
+    }
+    if (changed) await dbPut(r);
   }
   renderList();
   renderMapMarkers();
@@ -595,11 +618,11 @@ async function refresh() {
 
 const TITLES = {
   map: 'Field map', inv: 'Invasives', tree: 'Trees & plants',
-  fungi: 'Fungi', list: 'Records', settings: 'Settings'
+  fungi: 'Fungi', lichen: 'Lichen', list: 'Records', settings: 'Settings'
 };
 const VIEW_OF = {
   map: 'view-map', inv: 'view-log', tree: 'view-log',
-  fungi: 'view-log', list: 'view-list', settings: 'view-settings'
+  fungi: 'view-log', lichen: 'view-log', list: 'view-list', settings: 'view-settings'
 };
 let curTab = 'map';
 function showTab(name) {
@@ -610,7 +633,7 @@ function showTab(name) {
     document.querySelectorAll('.tabbar button').forEach(b =>
       b.classList.toggle('active', b.dataset.tab === name));
     $('hdrTitle').textContent = TITLES[name] || 'Rewilder';
-    const onLog = (name === 'inv' || name === 'tree' || name === 'fungi');
+    const onLog = (name === 'inv' || name === 'tree' || name === 'fungi' || name === 'lichen');
     document.body.classList.toggle('on-log', onLog);
     $('saveFab').hidden = !onLog;
     if (onLog) {
@@ -628,7 +651,7 @@ function showTab(name) {
       setTimeout(() => map.invalidateSize(), 60);
     } catch (err) { console.error('map init:', err); }
   }
-  if (name === 'inv' || name === 'tree' || name === 'fungi') {
+  if (name === 'inv' || name === 'tree' || name === 'fungi' || name === 'lichen') {
     setTimeout(() => {
       try { ensureLocPreview(); updateLocPreview(); }
       catch (err) { console.error('preview map:', err); }
@@ -662,7 +685,7 @@ function loadMarkerVis() {
   } catch {}
 }
 
-/* ---------- Category chooser (top chips) ---------- */
+/* ---------- Category chooser ---------- */
 function chooseCategory(kind) {
   pendingKind = (pendingKind === kind) ? null : kind;
   syncChooser();
@@ -690,18 +713,20 @@ function syncChooser() {
 function currentKind() {
   if (logPage === 'inv') return 'invasive';
   if (logPage === 'tree') return treeKind;
-  return fungiSel === 'lichen' ? 'lichen' : 'fungi';
+  if (logPage === 'lichen') return 'lichen';
+  return fungiSel === 'mushroom' ? 'mushroom' : 'fungi';
 }
 function pageForKind(kind) {
   if (kind === 'native' || kind === 'nonnative' || kind === 'wildflower') return 'tree';
-  if (kind === 'fungi' || kind === 'lichen') return 'fungi';
+  if (kind === 'fungi' || kind === 'mushroom') return 'fungi';
+  if (kind === 'lichen') return 'lichen';
   return 'inv';
 }
 function routeKind(kind) {
   logPage = pageForKind(kind);
   if (logPage === 'tree') { treeKind = kind; syncTreeSeg(); }
   if (logPage === 'fungi') {
-    fungiSel = kind === 'lichen' ? 'lichen' : 'fungi';
+    fungiSel = kind === 'mushroom' ? 'mushroom' : 'fungi';
     syncFungiSeg();
   }
   updateKindFields();
@@ -732,7 +757,6 @@ function setPlant(name) {
   }
   updateSizeVisibility();
 }
-/* select a species even when it isn't in the fixed lists (Pl@ntNet names) */
 function setSpeciesValue(name) {
   const sel = $('fSpecies');
   let opt = [...sel.options].find(o => o.value === name);
@@ -754,10 +778,11 @@ function syncFungiSeg() {
 }
 function updateKindFields() {
   const kind = currentKind();
-  const isFung = (kind === 'fungi' || kind === 'lichen');
+  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
   $('panelInv').hidden = (logPage !== 'inv');
   $('panelTree').hidden = (logPage !== 'tree');
   $('panelFungi').hidden = (logPage !== 'fungi');
+  $('panelLichen').hidden = (logPage !== 'lichen');
   const isInv = kind === 'invasive';
   const isNat = kind === 'native';
   $('speciesWrap').hidden = !isNat;
@@ -771,8 +796,8 @@ function updateKindFields() {
     dl.innerHTML = '';
     for (const s of list) dl.append(new Option(s, s));
     $('typeLabel').textContent =
-      kind === 'fungi' ? 'Fungi name' :
-      kind === 'lichen' ? 'Lichen name' : 'Species name';
+      (kind === 'fungi' || kind === 'mushroom') ? 'Fungi name (Latin)' :
+      kind === 'lichen' ? 'Lichen name (Latin)' : 'Species name (Latin)';
   }
   if (isInv) syncPlantOtherVisibility();
   updateMethodVisibility();
@@ -791,19 +816,22 @@ function updateKindFields() {
 function updateMethodVisibility() { $('methodWrap').hidden = (currentKind() !== 'invasive'); }
 function updateFloweringVisibility() {
   const k = currentKind();
-  $('floweringWrap').hidden = (k === 'fungi' || k === 'lichen');
+  $('floweringWrap').hidden = (k === 'fungi' || k === 'mushroom' || k === 'lichen');
 }
 function updateHealthVisibility() {
   const k = currentKind();
-  $('healthWrap').hidden = (k === 'fungi' || k === 'lichen');
-  if (k === 'fungi' || k === 'lichen') { $('fHealth').value = ''; updateHealthOther(); }
+  $('healthWrap').hidden = (k === 'fungi' || k === 'mushroom' || k === 'lichen');
+  if (k === 'fungi' || k === 'mushroom' || k === 'lichen') { $('fHealth').value = ''; updateHealthOther(); }
 }
 function updateHealthOther() {
   const isOther = ($('fHealth').value === 'Other');
   $('healthOtherWrap').hidden = !isOther;
   if (!isOther) $('fHealthOther').value = '';
 }
-function updatePhotoHint() { $('photoHint').hidden = (currentKind() !== 'fungi'); }
+function updatePhotoHint() {
+  const k = currentKind();
+  $('photoHint').hidden = !(k === 'fungi' || k === 'mushroom');
+}
 function sizeVisibleNow() {
   const k = currentKind();
   if (k === 'native' || k === 'nonnative') return true;
@@ -815,7 +843,8 @@ function sizeVisibleNow() {
 }
 function updateSizeVisibility() { $('sizeWrap').hidden = !sizeVisibleNow(); }
 function updateFollowDateVisibility() {
-  const isFung = (currentKind() === 'fungi' || currentKind() === 'lichen');
+  const k = currentKind();
+  const isFung = (k === 'fungi' || k === 'mushroom' || k === 'lichen');
   $('followDateWrap').hidden = isFung || !$('fFollowup').checked;
   if (isFung || !$('fFollowup').checked) $('fFollowDate').value = '';
 }
@@ -924,7 +953,9 @@ function updateLocPreview() {
   } else if (draftLoc.lat != null) {
     const ll = L.latLng(draftLoc.lat, draftLoc.lon);
     L.marker(ll, { icon: pinIcon(CAT_STYLE[currentKind()].stroke), interactive: false }).addTo(locLayer);
-    bounds = ll.toBounds(PREVIEW_POINT_M);
+    /* v43: respect the mini-map width setting when showing a pin */
+    const { mw } = viewWidths();
+    bounds = ll.toBounds(mw);
   }
   if (bounds) {
     locMap.fitBounds(bounds, { animate: false, padding: [10, 10] });
@@ -996,7 +1027,7 @@ function dropGPSOnMap() {
   );
 }
 
-/* ---------- Photos (up to 4) ---------- */
+/* ---------- Photos ---------- */
 function onPhotosPicked(e) {
   const files = [...(e.target.files || [])];
   e.target.value = '';
@@ -1042,7 +1073,59 @@ function resizeImage(file, maxDim, quality) {
   });
 }
 
-/* ---------- Pl@ntNet identification (v37) ---------- */
+/* ---------- GBIF web-fill ---------- */
+async function webFill() {
+  const kind = currentKind();
+  let name;
+  if (kind === 'invasive') name = currentPlant();
+  else if (kind === 'native') name = $('fSpecies').value.trim();
+  else name = $('fSpeciesType').value.trim();
+  if (!name) { toast('Type a species name first, then tap Fill.'); return; }
+  const btn = $('btnWebFill');
+  const oldLabel = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = 'Searching GBIF…';
+  try {
+    const m = await fetch('https://api.gbif.org/v1/species/match?name=' +
+      encodeURIComponent(name)).then(r => r.json());
+    if (!m || !m.usageKey || m.matchType === 'NONE') {
+      toast(`No GBIF match found for “${name}”.`);
+      return;
+    }
+    let common = '';
+    try {
+      const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
+        '/vernacularNames').then(r => r.json());
+      const en = (v.results || []).filter(x =>
+        (x.language || '').toLowerCase() === 'en' && x.preferred !== false);
+      common = en.length ? en[0].vernacularName : '';
+    } catch {}
+    draftId = {
+      latin: m.canonicalName || m.scientificName || name,
+      latin_author: '',
+      common: common || (draftId && draftId.common) || '',
+      family: m.family || (draftId && draftId.family) || '',
+      organ: (draftId && draftId.organ) || '',
+      score: (draftId && draftId.score != null) ? draftId.score : null,
+      source: (draftId && draftId.source) || 'gbif',
+      gbif: m.usageKey
+    };
+    if (common) $('fCommon').value = common;
+    const link = 'https://www.gbif.org/species/' + m.usageKey;
+    const notes = $('fNotes').value;
+    if (!notes.includes(link)) {
+      $('fNotes').value = notes ? notes.replace(/\s*$/, '') + '\n' + link : link;
+    }
+    toast(`Filled from GBIF: ${m.canonicalName}${common ? ` (${common})` : ''}`);
+  } catch {
+    toast('Could not reach GBIF — check your connection.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = oldLabel;
+  }
+}
+
+/* ---------- Pl@ntNet identification ---------- */
 function plantnetKey() {
   return (localStorage.getItem('farm-plantnet-key') || '').trim();
 }
@@ -1058,7 +1141,7 @@ function startIdentify(source) {
     showTab('settings');
     return;
   }
-  toggleIdButtons(); // collapse the two source buttons again
+  toggleIdButtons();
   if (source === 'camera') $('fIdPhotoCam').click();
   else $('fIdPhoto').click();
 }
@@ -1082,10 +1165,13 @@ function openOrganModal() {
     <div class="rec-kicker">Pl@ntNet identify</div>
     <h3>Which part is shown?</h3>
     <img class="detail-photo" src="${idPhoto}" alt="Photo to identify">
-    <div class="seg wrap" id="segOrgan">
-      ${PLANTNET_ORGANS.map(o =>
-        `<button type="button" data-organ="${o}"${o === 'leaf' ? ' class="active"' : ''}>` +
-        `${o[0].toUpperCase()}${o.slice(1)}</button>`).join('')}
+    <div class="organgrid">
+      ${PLANTNET_ORGANS.map(o => `
+        <button type="button" data-organ="${o}"${o === 'leaf' ? ' class="active"' : ''}>
+          <img src="${ORGAN_EXAMPLES[o]}" alt="" loading="lazy"
+               onerror="this.style.display='none'">
+          <span>${o[0].toUpperCase()}${o.slice(1)}</span>
+        </button>`).join('')}
     </div>
     <div class="modal-actions">
       <button type="button" id="btnIdRun" class="primary">Identify</button>
@@ -1093,10 +1179,10 @@ function openOrganModal() {
     </div>
     <p class="hint" id="idMsg"></p>`;
   $('viewModal').hidden = false;
-  document.querySelectorAll('#segOrgan button').forEach(b =>
+  document.querySelectorAll('.organgrid button').forEach(b =>
     b.addEventListener('click', () => {
       idOrgan = b.dataset.organ;
-      document.querySelectorAll('#segOrgan button').forEach(x =>
+      document.querySelectorAll('.organgrid button').forEach(x =>
         x.classList.toggle('active', x === b));
     }));
   $('btnIdRun').addEventListener('click', runIdentify);
@@ -1153,8 +1239,6 @@ function idThumbUrls(r) {
   }
   return out;
 }
-
-/* v40: guess the record category from our own species lists */
 const normName = (s) => String(s || '').toLowerCase().replace(/['’]/g, '')
   .replace(/[^a-z0-9]+/g, ' ').trim();
 function listMatch(name, lists) {
@@ -1277,9 +1361,11 @@ function confirmIdentification(kind) {
   const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
   closeModal();
   resetForm();
-  draftId = {  // must be set AFTER resetForm — resetForm clears draftId
+  /* draftId must be set AFTER resetForm — resetForm clears it */
+  draftId = {
     latin, latin_author: author, common, family,
-    organ: idOrgan, score: r.score ?? null, source: 'plantnet'
+    organ: idOrgan, score: r.score ?? null, source: 'plantnet',
+    gbif: (r.gbif && r.gbif.id) || ''
   };
   routeKind(kind);
   if (kind === 'invasive') setPlant(latin);
@@ -1337,16 +1423,18 @@ function repeatLast() {
   if (!last) { toast('No previous record yet.'); return; }
   resetForm();
   routeToRecord(last);
-  $('fCommon').value = last.common || '';
   draftId = last.latin ? {
     latin: last.latin, latin_author: last.latin_author || '',
     common: last.common || '', family: last.family || '',
     organ: last.id_organ || '', score: last.id_score ?? null,
-    source: last.id_source || ''
+    source: last.id_source || '', gbif: last.gbif_id || ''
   } : null;
+  $('fCommon').value = last.common || '';
+  $('fGrowth').value = last.growth || '';
+  $('fLichenColour').value = last.lichen_colour || '';
   $('fMethod').value = last.method || METHODS[0];
   const k = last.kind || 'invasive';
-  if (k !== 'fungi' && k !== 'lichen') {
+  if (k !== 'fungi' && k !== 'mushroom' && k !== 'lichen') {
     $('fFlowering').checked = !!last.flowering;
     $('fHealth').value = last.health || '';
     updateHealthOther();
@@ -1388,7 +1476,8 @@ async function saveRecord() {
     toast('A location is required — use GPS or Edit pin.');
     return;
   }
-  if ((kind === 'fungi' || kind === 'lichen') && photos.length === 0) {
+  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
+  if (isFung && photos.length === 0) {
     const ok = confirm('No photo attached. Identifications without photos are often wrong — ' +
       'only save without one if you are absolutely sure. Save anyway?');
     if (!ok) return;
@@ -1411,24 +1500,28 @@ async function saveRecord() {
   const idSrc = draftId || (existing ? {
     latin: existing.latin, latin_author: existing.latin_author,
     common: existing.common, family: existing.family,
-    organ: existing.id_organ, score: existing.id_score, source: existing.id_source
+    organ: existing.id_organ, score: existing.id_score, source: existing.id_source,
+    gbif: existing.gbif_id
   } : null);
   const rec = {
     id: editingId || uid(),
     kind,
-    fungi_type: kind === 'fungi' ? (fungiSel === 'mushroom' ? 'Mushroom' : 'Fungi') : '',
+    fungi_type: kind === 'fungi' ? 'Fungi'
+      : kind === 'mushroom' ? 'Mushroom'
+      : kind === 'lichen' ? 'Lichen' : '',
     plant, datetime,
     method: kind === 'invasive' ? $('fMethod').value : '',
-    flowering: (kind !== 'fungi' && kind !== 'lichen') ? $('fFlowering').checked : false,
-    health: (kind !== 'fungi' && kind !== 'lichen' && healthVal) ? healthVal : '',
-    health_other: (kind !== 'fungi' && kind !== 'lichen' && healthVal === 'Other')
-      ? $('fHealthOther').value.trim() : '',
+    flowering: !isFung ? $('fFlowering').checked : false,
+    health: (!isFung && healthVal) ? healthVal : '',
+    health_other: (!isFung && healthVal === 'Other') ? $('fHealthOther').value.trim() : '',
     size: sizeVisibleNow() ? draftSize : (existing ? (existing.size || '') : ''),
     amount: amountTxt ? Number(amountTxt) : null,
     unit: amountTxt ? $('fUnit').value : '',
     count: countTxt ? Number(countTxt) : null,
     count_type: countTxt ? draftCountType : '',
     density: draftDensity || '',
+    growth: kind === 'lichen' ? $('fGrowth').value : '',
+    lichen_colour: kind === 'lichen' ? $('fLichenColour').value : '',
     latin: (idSrc && idSrc.latin) || '',
     latin_author: (idSrc && idSrc.latin_author) || '',
     common: ($('fCommon').value.trim() || (idSrc && idSrc.common) || ''),
@@ -1436,6 +1529,7 @@ async function saveRecord() {
     id_organ: (idSrc && idSrc.organ) || '',
     id_score: (idSrc && idSrc.score != null) ? idSrc.score : null,
     id_source: (idSrc && idSrc.source) || '',
+    gbif_id: (idSrc && idSrc.gbif) || (existing ? existing.gbif_id : '') || '',
     lat, lon,
     acc: (usePoly || useLine) ? null : draftLoc.acc,
     locSrc,
@@ -1471,6 +1565,8 @@ function resetForm() {
   syncKeepNotesBox();
   $('fDatetime').value = nowForInput();
   $('fCommon').value = '';
+  $('fGrowth').value = '';
+  $('fLichenColour').value = '';
   logPage = 'inv'; treeKind = 'native'; fungiSel = 'fungi';
   syncTreeSeg(); syncFungiSeg();
   $('fPlantSel').value = DEFAULT_PLANT;
@@ -1479,7 +1575,6 @@ function resetForm() {
   $('fFollowDate').value = '';
   updateFollowDateVisibility();
   renderThumbs();
-  $('btnCancelEdit').hidden = true;
   draftLoc = { lat: null, lon: null, acc: null, src: 'none' };
   draftPoly = null;
   draftLine = null;
@@ -1499,7 +1594,8 @@ function filteredRecords() {
     .filter(r => {
       const k = r.kind || 'invasive';
       if (fKind === 'trees' && k !== 'native' && k !== 'nonnative') return false;
-      if ((fKind === 'invasive' || fKind === 'wildflower' || fKind === 'fungi' || fKind === 'lichen') && k !== fKind) return false;
+      if (fKind === 'fungi' && k !== 'fungi' && k !== 'mushroom') return false;
+      if ((fKind === 'invasive' || fKind === 'wildflower' || fKind === 'lichen') && k !== fKind) return false;
       if (fFollowupOnly && !r.followup) return false;
       if (!fSearch) return true;
       return `${r.plant} ${r.latin || ''} ${r.common || ''} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
@@ -1509,7 +1605,7 @@ function filteredRecords() {
 }
 function kindLabel(r) {
   const k = r.kind || 'invasive';
-  if (k === 'fungi') return r.fungi_type === 'Mushroom' ? 'Mushroom' : 'Fungi';
+  if (k === 'fungi') return 'Fungi';
   return (CAT_META[k] || CAT_META.invasive).label;
 }
 function kindBadge(r) {
@@ -1519,7 +1615,7 @@ function kindBadge(r) {
 }
 function floweringBadge(r) {
   const k = r.kind || 'invasive';
-  return (r.flowering && k !== 'fungi' && k !== 'lichen')
+  return (r.flowering && k !== 'fungi' && k !== 'mushroom' && k !== 'lichen')
     ? '<span class="badge flower">Flowering</span>' : '';
 }
 function flagBadges(r) {
@@ -1560,11 +1656,12 @@ function renderList() {
     const k = r.kind || 'invasive';
     const methodTxt = r.method ? esc(r.method)
       : (k !== 'invasive' ? esc(kindLabel(r)) : '—');
+    const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant);
     return `
     <div class="rec" data-id="${r.id}">
       <div class="rec-main" data-act="view">
         <div class="rec-kicker">Record · ${esc(kindLabel(r))} ${flagBadges(r)}</div>
-        <div class="rec-title">${esc(r.plant)} ${floweringBadge(r)}
+        <div class="rec-title">${title} ${floweringBadge(r)}
           ${(r.photos && r.photos.length) || r.photo ? `<span class="badge">${ICO.cam}</span>` : ''}
         </div>
         <div class="rec-sub">${esc(fmtDT(r.datetime))} · ${methodTxt}
@@ -1617,6 +1714,7 @@ function viewRecord(id) {
   const r = records.find(x => x.id === id);
   if (!r) return;
   const kind = r.kind || 'invasive';
+  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
   const photoList = r.photos || (r.photo ? [r.photo] : []);
   const locRow = r.poly
     ? `Drawn area${r.lat != null ? ` · centroid ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}` : ''}`
@@ -1624,14 +1722,20 @@ function viewRecord(id) {
       ? `Hedge line · ${fmtLen(pathLengthM(r.line.map(p => ({ lat: p[0], lng: p[1] }))))}`
       : (r.lat == null ? 'None saved'
         : `${r.lat}, ${r.lon}${r.locSrc === 'gps' ? ` (±${r.acc} m)` : ''}`));
+  const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant);
   $('modalBody').innerHTML = `
     <div class="rec-kicker">Record · ${esc(kindLabel(r))}</div>
-    <h3>${esc(r.plant)} ${kindBadge(r)} ${floweringBadge(r)} ${flagBadges(r)}</h3>
+    <h3>${title} ${kindBadge(r)} ${floweringBadge(r)} ${flagBadges(r)}</h3>
     <table class="detail">
       <tr><th>Date &amp; time</th><td>${esc(fmtDT(r.datetime))}</td></tr>
       <tr><th>Identification</th><td>${idText(r)}</td></tr>
+      ${kind === 'lichen' ? `<tr><th>Growth form</th><td>${esc(r.growth || '—')}</td></tr>
+      <tr><th>Colour</th><td>${esc(r.lichen_colour || '—')}</td></tr>` : ''}
+      <tr><th>GBIF</th><td>${r.gbif_id
+        ? `${esc(r.gbif_id)} · ${linkify('https://www.gbif.org/species/' + r.gbif_id)}`
+        : '—'}</td></tr>
       <tr><th>Treatment</th><td>${esc(r.method || '—')}</td></tr>
-      ${(kind !== 'fungi' && kind !== 'lichen') ? `<tr><th>Flowering</th><td>${r.flowering ? 'Yes' : '—'}</td></tr>
+      ${!isFung ? `<tr><th>Flowering</th><td>${r.flowering ? 'Yes' : '—'}</td></tr>
       <tr><th>Health</th><td>${healthText(r)}</td></tr>` : ''}
       <tr><th>Size</th><td>${r.size ? esc(r.size) : '—'}</td></tr>
       <tr><th>Area / Length</th><td>${r.amount != null ? esc(`${r.amount} ${r.unit}`) : '—'}</td></tr>
@@ -1661,7 +1765,8 @@ function editRecord(id) {
   draftId = r.latin ? {
     latin: r.latin, latin_author: r.latin_author || '',
     common: r.common || '', family: r.family || '',
-    organ: r.id_organ || '', score: r.id_score ?? null, source: r.id_source || ''
+    organ: r.id_organ || '', score: r.id_score ?? null,
+    source: r.id_source || '', gbif: r.gbif_id || ''
   } : null;
   let dtv = r.datetime || '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dtv)) {
@@ -1670,9 +1775,11 @@ function editRecord(id) {
   }
   $('fDatetime').value = dtv.slice(0, 16);
   $('fCommon').value = r.common || '';
+  $('fGrowth').value = r.growth || '';
+  $('fLichenColour').value = r.lichen_colour || '';
   $('fMethod').value = r.method || METHODS[0];
   const kind = r.kind || 'invasive';
-  if (kind !== 'fungi' && kind !== 'lichen') {
+  if (kind !== 'fungi' && kind !== 'mushroom' && kind !== 'lichen') {
     $('fFlowering').checked = !!r.flowering;
     $('fHealth').value = r.health || '';
     updateHealthOther();
@@ -1700,7 +1807,6 @@ function editRecord(id) {
   };
   showLocStatus();
   showTab(logPage);
-  $('btnCancelEdit').hidden = false;
 }
 
 async function deleteRecord(id) {
@@ -2101,13 +2207,16 @@ function featureProps(r) {
   return {
     id: r.id,
     kind: r.kind || 'invasive',
-    fungi_type: r.fungi_type || (r.kind === 'lichen' ? 'Lichen' : ''),
+    fungi_type: r.fungi_type || '',
     plant: r.plant, datetime: r.datetime, method: r.method,
     latin: r.latin || '', latin_author: r.latin_author || '',
     common_name: r.common || '', family: r.family || '',
     id_organ: r.id_organ || '',
     id_score: (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : null,
     id_source: r.id_source || '',
+    gbif_id: r.gbif_id || '',
+    growth_form: r.growth || '',
+    lichen_colour: r.lichen_colour || '',
     flowering: !!r.flowering,
     health: r.health || '',
     health_other: r.healthOther || r.health_other || '',
@@ -2169,6 +2278,7 @@ function exportCSV() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
   const head = ['id', 'kind', 'fungi_type', 'plant',
     'latin', 'latin_author', 'common_name', 'family', 'id_organ', 'id_score', 'id_source',
+    'gbif_id', 'growth_form', 'lichen_colour',
     'datetime', 'method', 'flowering',
     'health', 'health_other', 'size',
     'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
@@ -2177,12 +2287,11 @@ function exportCSV() {
     'followup_needed', 'followup_date', 'removed', 'firewood', 'photos_n', 'notes',
     'created_at', 'updated_at'];
   const rows = records.map(r => [
-    r.id, r.kind || 'invasive',
-    r.fungi_type || (r.kind === 'lichen' ? 'Lichen' : ''),
-    r.plant,
+    r.id, r.kind || 'invasive', r.fungi_type || '', r.plant,
     r.latin || '', r.latin_author || '', r.common || '', r.family || '',
     r.id_organ || '', (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : '',
     r.id_source || '',
+    r.gbif_id || '', r.growth || '', r.lichen_colour || '',
     r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
     r.health || '', (r.healthOther || r.health_other || ''), r.size || '',
