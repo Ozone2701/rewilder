@@ -436,3 +436,17 @@ table.detail td { padding: 7px 0; }
 .idcommon { color: var(--leaf); font-weight: 700; }
 .idfamily { color: var(--sub); font-size: .8rem; margin-top: 2px; }
 .idcredit { color: var(--sub); font-size: .68rem; margin-top: 4px; }
+/* ---------- v40: per-result confirm/cancel ---------- */
+.idbtnrow { display: flex; gap: 8px; margin-top: 8px; }
+.idok {
+  flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--green-dark);
+  background: var(--green); color: #fff; font-weight: 700; font-size: .95rem;
+}
+.idno {
+  flex: 0 0 46px; min-height: 44px; border-radius: 10px;
+  border: 1px solid var(--glass-line); background: var(--glass);
+  color: var(--danger);
+  display: flex; align-items: center; justify-content: center;
+}
+.idno .i { width: 18px; height: 18px; margin: 0; }
+.idcard.sel { border-color: var(--line); background: var(--field); }
