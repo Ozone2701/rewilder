@@ -1,4 +1,4 @@
-/* Rewilder service worker — v29
+/* Rewilder service worker — v30
    App shell is NETWORK-FIRST (cache is the offline fallback), so
    deployed updates reach the phone on the next open.
    Map tiles (OSM and satellite) stay online-only. */

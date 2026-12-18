@@ -50,17 +50,6 @@
         <button type="button" data-kind="lichen" class="mchip">Lichen</button>
         <button type="button" id="mapFollowChip" class="mchip">Follow-up</button>
       </div>
-        <div id="pickHint">Tap the map to place the point.</div>
-        <div id="areaReadout" class="hint" hidden></div>
-        <div class="btnrow" id="areaTools" hidden>
-          <button id="btnUndoVertex" type="button" class="btn">Undo</button>
-          <button id="btnClearShape" type="button" class="btn">Clear</button>
-        </div>
-        <div class="btnrow">
-          <button id="btnPickDone" type="button" class="btn primary">Use this location</button>
-          <button id="btnPickCancel" type="button" class="btn">Cancel</button>
-        </div>
-      </div>
     </div>
     <div id="mapBtns">
       <button id="btnBase" class="mbtn" type="button" aria-label="Toggle satellite view">
@@ -71,9 +60,9 @@
       </button>
       <button id="btnCompass" class="mbtn" type="button" aria-label="Show my position and heading">
         <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
-      </button>	
-    </div>btnLocate
-	    <div id="pickPanel" hidden>
+      </button>
+    </div>
+    <div id="pickPanel" hidden>
       <div class="seg" id="segPick">
         <button type="button" data-mode="point" class="active">Point</button>
         <button type="button" data-mode="area">Area</button>
@@ -96,7 +85,7 @@
           </button>
         </div>
       </div>
-    </div>  
+    </div>
     <button id="btnLogWork" type="button">
       <svg viewBox="0 0 24 24" class="i"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
       Log work
@@ -150,10 +139,10 @@
         <input id="fSpeciesType" list="speciesTypeList" placeholder="Start typing…" autocomplete="off">
         <datalist id="speciesTypeList"></datalist>
       </div>
-       
-	  <label for="fDatetime">Date &amp; time</label>
+
+      <label for="fDatetime">Date &amp; time</label>
       <input id="fDatetime" type="datetime-local">
-	  
+
       <div class="card loccard">
         <div id="locPreview"></div>
         <div id="locStatus" class="locrow">
