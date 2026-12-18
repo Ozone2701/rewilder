@@ -133,10 +133,6 @@
         <input id="fCommon" placeholder="e.g. Primrose" autocomplete="off">
       </div>
 
-      <button id="btnWebFill" type="button" class="btn">Fill details from web (GBIF)</button>
-      <p class="hint">Looks up the species name above/left on GBIF and fills the common
-      name, family, GBIF number and a web link. Needs internet.</p>
-
       <div id="panelInv">
         <label for="fPlantSel">Invasive Plant (Latin name)</label>
         <select id="fPlantSel"></select>
@@ -202,6 +198,12 @@
         <datalist id="speciesTypeList"></datalist>
       </div>
 
+      <button id="btnWebFill" type="button" class="btn">Fill details from web (GBIF)</button>
+      <p class="hint">Looks up the species name above on GBIF — scientific or common
+      name both work — and fills the other fields. Needs internet.</p>
+
+      <label for="fDatetime">Date &amp; time</label>
+      
       <label for="fDatetime">Date &amp; time</label>
       <input id="fDatetime" type="datetime-local">
 
