@@ -1275,12 +1275,12 @@ function confirmIdentification(kind) {
   const author = sp.scientificNameAuthorship || '';
   const common = (sp.commonNames && sp.commonNames[0]) || '';
   const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
-  draftId = {
+  closeModal();
+  resetForm();
+  draftId = {  // must be set AFTER resetForm — resetForm clears draftId
     latin, latin_author: author, common, family,
     organ: idOrgan, score: r.score ?? null, source: 'plantnet'
   };
-    closeModal();
-  resetForm();
   routeKind(kind);
   if (kind === 'invasive') setPlant(latin);
   else if (kind === 'native') setSpeciesValue(latin);
