@@ -541,10 +541,12 @@ function applyHiddenPages() {
   if (pendingKind && kindHide[pendingKind]) {
     pendingKind = null; syncChooser();
   }
-  if ((tabHide.inv && logPage === 'inv') ||
-      (tabHide.tree && logPage === 'tree') ||
-      (tabHide.fungi && logPage === 'fungi') ||
-      (tabHide.list && curTab === 'list')) {
+  /* v36: only leave the page if THAT page was just hidden —
+     never bounce away from Settings while ticking boxes */
+  if ((curTab === 'inv' && tabHide.inv) ||
+      (curTab === 'tree' && tabHide.tree) ||
+      (curTab === 'fungi' && tabHide.fungi) ||
+      (curTab === 'list' && tabHide.list)) {
     showTab('map');
   }
 }
