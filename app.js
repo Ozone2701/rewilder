@@ -1,14 +1,13 @@
 /* =====================================================================
-   Rewilder — app.js (v49)
+   Rewilder — app.js (v50)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v49: dropdowns on common names with two-way common<->Latin fill;
-   GBIF exact-common-name matching; no more "species/undefined" links;
-   Save allowed with common name only.
+   v50: common-name dropdown moved onto the Common name box; species
+   dropdowns show Latin names; two-way common<->Latin fill; GBIF fix.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v49'; // shown in Settings — set by this file
+const APP_VERSION = 'v50'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -28,7 +27,7 @@ const PLANT_SUGGESTIONS = [
   'Sycamore', 'Cotoneaster (other)'
 ];
 
-/* ---------- Common name <-> Latin name (v49) ---------- */
+/* ---------- Common name <-> Latin name ---------- */
 const INVASIVE_COMMONS = [
   'Rhododendron', 'Cherry laurel', 'Himalayan cotoneaster',
   'Lesser knotweed', 'Japanese knotweed'
@@ -80,6 +79,8 @@ for (const [c, l] of Object.entries(COMMON_TO_LATIN)) LATIN_TO_COMMON[l] = c;
 const normKey = (s) => String(s || '').trim().toLowerCase();
 const COMMON_TO_LATIN_BY_KEY = {};
 for (const [c, l] of Object.entries(COMMON_TO_LATIN)) COMMON_TO_LATIN_BY_KEY[normKey(c)] = l;
+const INVASIVE_LATINS = INVASIVE_COMMONS.map(c => COMMON_TO_LATIN[c]).filter(Boolean);
+const NATIVE_LATINS = NATIVE_COMMONS.map(c => COMMON_TO_LATIN[c]).filter(Boolean);
 
 const METHODS = [
   'Stem injection (Saw)', 'Stem injection (drill)',
@@ -341,6 +342,7 @@ async function init() {
   for (const m of METHODS) $('fMethod').append(new Option(m, m));
   for (const u of UNITS) $('fUnit').append(new Option(u, u));
   fillSpecies();
+  fillCommonList();
 
   syncThemeIcon();
   on('btnTheme', 'click', () => {
@@ -364,7 +366,8 @@ async function init() {
   on('fPlantSel', 'change', () => {
     syncPlantOtherVisibility();
     const v = $('fPlantSel').value;
-    if (v && v !== PLANT_OTHER) $('fCommon').value = v;   /* pick common -> fills box */
+    const common = (v && v !== PLANT_OTHER) ? LATIN_TO_COMMON[v] : '';
+    if (common) $('fCommon').value = common;
     updateSizeVisibility();
   });
   on('fPlantOther', 'input', () => {
@@ -384,11 +387,12 @@ async function init() {
       syncFungiSeg(); updateKindFields();
     }));
   on('fSpecies', 'change', () => {
-    const common = $('fSpecies').value;
-    if (common) $('fCommon').value = common;             /* pick common -> fills box */
+    const latin = $('fSpecies').value;
+    const common = latin ? LATIN_TO_COMMON[latin] : '';
+    if (common) $('fCommon').value = common;
   });
-  on('fCommon', 'input', onCommonInput);                 /* type common -> fills species */
-  on('fSpeciesType', 'input', onLatinTyped);             /* type Latin -> fills common */
+  on('fCommon', 'input', onCommonInput);
+  on('fSpeciesType', 'input', onLatinTyped);
   on('fFollowup', 'change', updateFollowDateVisibility);
   on('locStatus', 'click', e => {
     if (e.target && e.target.closest('.locclear')) clearDraftLocation();
@@ -789,14 +793,32 @@ function fillPlantSelect() {
   const sel = $('fPlantSel');
   sel.innerHTML = '';
   sel.append(new Option('— choose plant —', ''));
-  for (const c of INVASIVE_COMMONS) sel.append(new Option(c, c));
+  for (const c of INVASIVE_COMMONS) {
+    const latin = COMMON_TO_LATIN[c];
+    if (latin) sel.append(new Option(latin, latin));
+  }
   sel.append(new Option('Other', PLANT_OTHER));
 }
 function fillSpecies() {
   const sel = $('fSpecies');
   sel.innerHTML = '';
   sel.append(new Option('— choose species —', ''));
-  for (const c of NATIVE_COMMONS) sel.append(new Option(c, c));
+  for (const c of NATIVE_COMMONS) {
+    const latin = COMMON_TO_LATIN[c];
+    if (latin) sel.append(new Option(latin, latin));
+  }
+}
+function fillCommonList() {
+  const dl = $('commonList');
+  if (!dl) return;
+  dl.innerHTML = '';
+  const kind = currentKind();
+  const list = kind === 'invasive' ? INVASIVE_COMMONS
+    : kind === 'native' ? NATIVE_COMMONS
+    : kind === 'nonnative' ? NONNATIVE_TREES
+    : kind === 'wildflower' ? WILDFLOWERS
+    : kind === 'lichen' ? LICHEN_SUGGESTIONS : FUNGI_SUGGESTIONS;
+  for (const s of list) dl.append(new Option(s));
 }
 function syncPlantOtherVisibility() {
   $('plantOtherWrap').hidden = ($('fPlantSel').value !== PLANT_OTHER);
@@ -806,43 +828,45 @@ function currentPlant() {
     ? $('fPlantOther').value.trim()
     : $('fPlantSel').value;
 }
-function setPlant(latin) {
-  /* accepts a Latin name (or anything) — maps to the common dropdown when known */
-  const common = LATIN_TO_COMMON[latin];
-  if (common) {
-    $('fPlantSel').value = common;
+function toLatin(name) {
+  if (!name) return name;
+  if (LATIN_TO_COMMON[name]) return name;
+  return COMMON_TO_LATIN_BY_KEY[normKey(name)] || name;
+}
+function setPlant(name) {
+  const latin = toLatin(name);
+  if (latin && LATIN_TO_COMMON[latin]) {
+    $('fPlantSel').value = latin;
     $('fPlantOther').value = '';
     $('plantOtherWrap').hidden = true;
-    if (!$('fCommon').value.trim()) $('fCommon').value = common;
+    if (!$('fCommon').value.trim()) $('fCommon').value = LATIN_TO_COMMON[latin];
   } else {
     $('fPlantSel').value = PLANT_OTHER;
-    $('fPlantOther').value = latin || '';
+    $('fPlantOther').value = name || '';
     $('plantOtherWrap').hidden = false;
   }
   updateSizeVisibility();
 }
 function setSpeciesValue(name) {
-  /* native dropdown holds common names; maps Latin -> common when known */
   const sel = $('fSpecies');
-  const common = LATIN_TO_COMMON[name];
-  const target = common || name;
-  let opt = [...sel.options].find(o => o.value === target);
-  if (!opt) { opt = new Option(target, target); sel.append(opt); }
-  sel.value = target;
+  const latin = toLatin(name);
+  let opt = [...sel.options].find(o => o.value === latin);
+  if (!opt) { opt = new Option(latin, latin); sel.append(opt); }
+  sel.value = latin;
+  const common = LATIN_TO_COMMON[latin];
   if (common && !$('fCommon').value.trim()) $('fCommon').value = common;
 }
-/* two-way fill (v49) */
+/* two-way fill */
 function onCommonInput() {
   const key = normKey($('fCommon').value);
   if (!key) return;
   const latin = COMMON_TO_LATIN_BY_KEY[key];
   if (!latin) return;
-  const common = LATIN_TO_COMMON[latin];
   const kind = currentKind();
   if (kind === 'invasive') {
     const sel = $('fPlantSel');
-    if ([...sel.options].some(o => o.value === common)) {
-      sel.value = common;
+    if ([...sel.options].some(o => o.value === latin)) {
+      sel.value = latin;
       $('fPlantOther').value = '';
       $('plantOtherWrap').hidden = true;
     } else {
@@ -853,7 +877,7 @@ function onCommonInput() {
     updateSizeVisibility();
   } else if (kind === 'native') {
     const sel = $('fSpecies');
-    if ([...sel.options].some(o => o.value === common)) sel.value = common;
+    if ([...sel.options].some(o => o.value === latin)) sel.value = latin;
   } else {
     $('fSpeciesType').value = latin;
   }
@@ -895,6 +919,7 @@ function updateKindFields() {
       kind === 'lichen' ? 'Lichen name (Latin)' : 'Species name (Latin)';
   }
   if (isInv) syncPlantOtherVisibility();
+  fillCommonList();
   updateMethodVisibility();
   updateFloweringVisibility();
   updateHealthVisibility();
@@ -932,7 +957,8 @@ function sizeVisibleNow() {
   if (k === 'native' || k === 'nonnative') return true;
   if (k === 'invasive') {
     const p = currentPlant();
-    return p.startsWith('Rhododendron') || p.startsWith('Cherry laurel');
+    return p.startsWith('Rhododendron') || p.startsWith('Cherry laurel') ||
+           p.startsWith('Prunus laurocerasus');
   }
   return false;
 }
@@ -1167,7 +1193,7 @@ function resizeImage(file, maxDim, quality) {
   });
 }
 
-/* ---------- GBIF web-fill (v49: exact common-name match first) ---------- */
+/* ---------- GBIF web-fill ---------- */
 const GBIF_BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 async function webFill() {
   const kind = currentKind();
@@ -1196,13 +1222,12 @@ async function webFill() {
               family: t.family || '' };
         break;
       }
-      /* 2: backbone search, matched against common (vernacular) names */
+      /* 2: backbone search, exact common-name match first */
       const s = await fetch('https://api.gbif.org/v1/species/search?q=' +
         encodeURIComponent(q) + '&datasetKey=' + GBIF_BACKBONE + '&limit=500')
         .then(r => r.json());
       const nq = normKey(q);
-      const vn = (x) => (x.vernacularNames || [])
-        .map(v => normKey(v.vernacularName));
+      const vn = (x) => (x.vernacularNames || []).map(v => normKey(v.vernacularName));
       const plants = (s.results || []).filter(x => x.kingdom === 'Plantae');
       const hit =
         plants.find(x => x.rank === 'SPECIES' && vn(x).includes(nq)) ||
@@ -1244,7 +1269,6 @@ async function webFill() {
     else if (kind === 'native') setSpeciesValue(latin);
     else $('fSpeciesType').value = latin;
     if (!$('fCommon').value.trim() && common) $('fCommon').value = common;
-    /* v49: only write the link when a real GBIF key exists */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       const notes = $('fNotes').value;
@@ -1396,13 +1420,12 @@ function listMatch(name, lists) {
 function detectCategory(r) {
   const sp = r.species || {};
   const names = [sp.scientificNameWithoutAuthor || '', ...(sp.commonNames || [])];
-  if (names.some(n => listMatch(n, [COMMON_PLANTS_LIST(), PLANT_SUGGESTIONS]))) return 'invasive';
-  if (names.some(n => listMatch(n, [NATIVE_COMMONS]))) return 'native';
+  if (names.some(n => listMatch(n, [INVASIVE_COMMONS, INVASIVE_LATINS]))) return 'invasive';
+  if (names.some(n => listMatch(n, [NATIVE_COMMONS, NATIVE_LATINS]))) return 'native';
   if (names.some(n => listMatch(n, [NONNATIVE_TREES]))) return 'nonnative';
   if (names.some(n => listMatch(n, [WILDFLOWERS]))) return 'wildflower';
   return null;
 }
-function COMMON_PLANTS_LIST() { return INVASIVE_COMMONS; }
 function idLinks(r) {
   const links = [];
   if (r.gbif && r.gbif.id) links.push('https://www.gbif.org/species/' + r.gbif.id);
@@ -1596,8 +1619,6 @@ function repeatLast() {
 async function saveRecord() {
   const kind = currentKind();
   const datetime = $('fDatetime').value;
-  /* v49: species is stored as the Latin name where the lookup table knows it;
-     common name typed alone is also allowed */
   let plant;
   if (kind === 'invasive') {
     const sel = $('fPlantSel').value;
