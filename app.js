@@ -737,6 +737,13 @@ function fillSpecies() {
   sel.append(new Option('— choose species —', ''));
   for (const s of NATIVE_TREES) sel.append(new Option(s, s));
 }
+function fillPlantSelect() {
+  const sel = $('fPlantSel');
+  sel.innerHTML = '';
+  sel.append(new Option('— choose plant —', ''));
+  for (const p of COMMON_PLANTS) sel.append(new Option(p, p));
+  sel.append(new Option('Other', PLANT_OTHER));
+}
 function syncPlantOtherVisibility() {
   $('plantOtherWrap').hidden = ($('fPlantSel').value !== PLANT_OTHER);
 }
