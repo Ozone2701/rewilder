@@ -1,23 +1,21 @@
 /* =====================================================================
-   Rewilder — app.js (v35)
+   Rewilder — app.js (v37)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v35: new map flow (category chooser -> pin/area/hedge), marker
-   visibility pop-out, default map view settings, hide-pages setting,
-   glass map overlays, fungi page slimmed.
+   v37: Pl@ntNet photo identification (key in Settings, per device).
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v35'; // shown in Settings — set by this file
+const APP_VERSION = 'v37'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
 const MAP_MAX_ZOOM = 22;
 const MAP_NATIVE_ZOOM = 19;
-const PREVIEW_POINT_M = 100;  // mini-map span for a point location
+const PREVIEW_POINT_M = 100;
 const DEFAULT_PLANT = 'Rhododendron ponticum';
-const DEFAULT_VIEW_M = 400;   // main map width in metres (before user sets it)
-const DEFAULT_MINI_M = 200;   // mini-map width in metres
+const DEFAULT_VIEW_M = 400;
+const DEFAULT_MINI_M = 200;
 
 const COMMON_PLANTS = [
   'Rhododendron ponticum', 'Himalayan cotoneaster', 'Cherry laurel',
@@ -94,6 +92,11 @@ const FOLLOWUP_STROKE = '#d84315';
 const KINDS = Object.keys(CAT_META);
 const MAX_PHOTOS = 4;
 
+/* ---------- Pl@ntNet (v37) ---------- */
+const PLANTNET_PROJECT = 'all';
+const PLANTNET_ORGANS = ['leaf', 'flower', 'fruit', 'bark', 'other'];
+const ID_CATS = ['invasive', 'native', 'nonnative', 'wildflower'];
+
 const PIN_BLUE = '#1565c0';
 function pinIcon(color) {
   return L.divIcon({
@@ -111,10 +114,11 @@ const ICO = {
   cam: '<svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
   pin: '<svg viewBox="0 0 24 24" class="i"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
   sun: '<svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
-  moon: '<svg viewBox="0 0 24 24" class="i"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>'
+  moon: '<svg viewBox="0 0 24 24" class="i"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>',
+  idcam: '<svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><path d="M8.6 15.2c-.3-3.4 2-5.8 5.6-5.7.3 3.3-2 5.9-5.6 5.7z"/><path d="M8.6 15.2c1.5-2.6 3.2-4.2 5.6-5.7"/></svg>',
+  gallery: '<svg viewBox="0 0 24 24" class="i"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>'
 };
 
-/* ---------- Safe wiring (v26) ---------- */
 function on(id, ev, fn) {
   const el = document.getElementById(id);
   if (el) el.addEventListener(ev, fn);
@@ -198,11 +202,18 @@ function centroidOf(poly) {
   for (const p of poly) { la += p[0]; lo += p[1]; }
   return { lat: la / poly.length, lng: lo / poly.length };
 }
-/* zoom so that ~widthM metres span the visible width of a map of px pixels */
 function zoomForWidth(widthM, px, lat) {
   const mppBase = 156543.03392 * Math.cos(lat * Math.PI / 180);
   const z = Math.log2(((px || 300) * mppBase) / Math.max(10, widthM));
   return Math.min(MAP_MAX_ZOOM, Math.max(4, Math.round(z)));
+}
+function dataURLtoBlob(dataURL) {
+  const [head, b64] = dataURL.split(',');
+  const mime = (head.match(/data:(.*?);/) || [, 'image/jpeg'])[1];
+  const bin = atob(b64);
+  const buf = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+  return new Blob([buf], { type: mime });
 }
 
 /* ---------- Local database (IndexedDB) ---------- */
@@ -244,13 +255,11 @@ let fungiSel = 'fungi';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let locMap = null, locLayer = null;
-let pickMode = null;          // 'point' | 'area' | 'line'
-let lastPickMode = 'point';
-let pickMarker = null, vertexMarkers = [], pickPoly = null;
-let pickKind = null;          // category colour for the pin/drawing
-let pickOrigin = 'map';       // 'map' flow or 'form' (Edit pin)
-let pendingKind = null;       // highlighted chooser chip
-let setCentreMode = false;    // Settings: choose default centre
+let pickMode = null;
+let pickKind = null;
+let pickOrigin = 'map';
+let pendingKind = null;
+let setCentreMode = false;
 let mapInitialised = false;
 let locBusy = false;
 let markerVis = {
@@ -259,6 +268,12 @@ let markerVis = {
 };
 let headingOn = false, headingVal = null, followHeading = false;
 let geoWatchId = null, puckMarker = null;
+/* Pl@ntNet state (v37) */
+let idPhoto = null;        // dataURL of the photo being identified
+let idResults = [];
+let idPickIdx = -1;
+let idOrgan = 'leaf';
+let draftId = null;        // {latin, latin_author, common, family, organ, score, source}
 
 /* ---------- Init ---------- */
 async function init() {
@@ -374,11 +389,27 @@ async function init() {
   });
   on('popFollow', 'click', toggleFollowFilter);
 
+  /* Pl@ntNet wiring (v37) */
+  on('btnId', 'click', toggleIdButtons);
+  on('btnIdGallery', 'click', () => startIdentify('gallery'));
+  on('btnIdCam', 'click', () => startIdentify('camera'));
+  on('fIdPhoto', 'change', onIdPhotoChosen);
+  on('fIdPhotoCam', 'change', onIdPhotoChosen);
+
   /* settings wiring */
   on('fTownland', 'change', onTownlandTyped);
   on('hdrChip', 'click', () => showTab('settings'));
   on('btnSetCentre', 'click', pickCentreOnMap);
   on('btnClearCentre', 'click', clearDefaultCentre);
+  const keyIn = $('fPlantnetKey');
+  if (keyIn) {
+    keyIn.value = localStorage.getItem('farm-plantnet-key') || '';
+    keyIn.addEventListener('change', () => {
+      localStorage.setItem('farm-plantnet-key', keyIn.value.trim());
+      toast(keyIn.value.trim() ? 'Pl@ntNet key saved on this device.' : 'Pl@ntNet key cleared.');
+    });
+  }
+  on('btnTestKey', 'click', testPlantnetKey);
   const vwIn = $('fViewWidth'), mwIn = $('fMiniWidth');
   if (vwIn) {
     vwIn.value = localStorage.getItem('farm-vieww') || DEFAULT_VIEW_M;
@@ -394,9 +425,7 @@ async function init() {
     });
   }
   const pgMap = { pgInv: 'inv', pgTree: 'tree', pgFungi: 'fungi', pgList: 'list' };
-  for (const [id, page] of Object.entries(pgMap)) {
-    on(id, 'change', saveHiddenPages);
-  }
+  for (const [id] of Object.entries(pgMap)) on(id, 'change', saveHiddenPages);
 
   /* export wiring */
   on('btnCloud', 'click', saveToCloud);
@@ -452,7 +481,7 @@ function onTownlandTyped() {
   updateChip();
 }
 
-/* ---------- Default map view (Settings, v31) ---------- */
+/* ---------- Default map view (Settings) ---------- */
 function defaultCentre() {
   try {
     const c = JSON.parse(localStorage.getItem('farm-centre') || 'null');
@@ -478,8 +507,8 @@ function updateCentreStatus() {
   const c = defaultCentre();
   const { vw, mw } = viewWidths();
   el.textContent = c
-    ? `Centred on ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} · main ${vw} m · mini @{mw} m`
-    : `Not set — app default used · main ${vw} m · mini @{mw} m`;
+    ? `Centred on ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} · main ${vw} m · mini ${mw} m`
+    : `Not set — app default used · main ${vw} m · mini ${mw} m`;
 }
 function pickCentreOnMap() {
   showTab('map');
@@ -500,7 +529,7 @@ function clearDefaultCentre() {
   toast('Centre cleared — app default will be used.');
 }
 
-/* ---------- Hidden pages (Settings, v31) ---------- */
+/* ---------- Hidden pages (Settings) ---------- */
 function loadHiddenPagesIntoBoxes() {
   const s = localStorage.getItem('farm-hidden-pages') || '';
   const set = new Set(s.split(',').filter(Boolean));
@@ -529,7 +558,6 @@ function applyHiddenPages() {
   document.querySelectorAll('.tabbar button').forEach(b => {
     if (b.dataset.tab in tabHide) b.hidden = tabHide[b.dataset.tab];
   });
-  /* category chips + pop-out rows that belong to hidden pages */
   const kindHide = { invasive: h.inv, native: h.tree, nonnative: h.tree,
                      wildflower: h.tree, fungi: h.fungi, lichen: h.fungi };
   document.querySelectorAll('#chipsMap [data-kind]').forEach(b => {
@@ -541,8 +569,6 @@ function applyHiddenPages() {
   if (pendingKind && kindHide[pendingKind]) {
     pendingKind = null; syncChooser();
   }
-  /* v36: only leave the page if THAT page was just hidden —
-     never bounce away from Settings while ticking boxes */
   if ((curTab === 'inv' && tabHide.inv) ||
       (curTab === 'tree' && tabHide.tree) ||
       (curTab === 'fungi' && tabHide.fungi) ||
@@ -631,7 +657,7 @@ function loadMarkerVis() {
   } catch {}
 }
 
-/* ---------- Category chooser (top chips, v31) ---------- */
+/* ---------- Category chooser (top chips) ---------- */
 function chooseCategory(kind) {
   pendingKind = (pendingKind === kind) ? null : kind;
   syncChooser();
@@ -644,7 +670,7 @@ function syncChooser() {
     b.classList.toggle('active', on);
     if (on) {
       const st = CAT_STYLE[b.dataset.kind] || CAT_STYLE.invasive;
-      b.style.background = st.fill;   // same pastel as the marker dot
+      b.style.background = st.fill;
       b.style.borderColor = st.stroke;
       b.style.color = '#1c2416';
     } else {
@@ -701,6 +727,13 @@ function setPlant(name) {
   }
   updateSizeVisibility();
 }
+/* select a species even when it isn't in the fixed lists (Pl@ntNet names) */
+function setSpeciesValue(name) {
+  const sel = $('fSpecies');
+  let opt = [...sel.options].find(o => o.value === name);
+  if (!opt) { opt = new Option(name, name); sel.append(opt); }
+  sel.value = name;
+}
 function fillSpecies() {
   const sel = $('fSpecies');
   sel.innerHTML = '';
@@ -742,7 +775,6 @@ function updateKindFields() {
   updateHealthVisibility();
   updateSizeVisibility();
   updatePhotoHint();
-  /* v31: fungi/lichen — no Details heading, no follow-up/removed/fire-wood */
   if ($('detailsHead')) $('detailsHead').hidden = isFung;
   if ($('checkgrid')) $('checkgrid').hidden = isFung;
   if (isFung) {
@@ -892,7 +924,6 @@ function updateLocPreview() {
   if (bounds) {
     locMap.fitBounds(bounds, { animate: false, padding: [10, 10] });
   } else {
-    /* v31: no location yet — show the saved default centre + mini magnification */
     const c = defaultCentre() || { lat: MAP_DEFAULT.lat, lon: MAP_DEFAULT.lon };
     const { mw } = viewWidths();
     locMap.setView([c.lat, c.lon], zoomForWidth(mw, locMap.getSize().x || 180, c.lat), { animate: false });
@@ -901,7 +932,6 @@ function updateLocPreview() {
 }
 
 /* ---------- GPS ---------- */
-/* Form page "Use GPS": captures a fix into the draft only */
 function gpsForForm() {
   if (!('geolocation' in navigator)) { toast('Location not supported in this browser.'); return; }
   if (!window.isSecureContext) {
@@ -926,8 +956,6 @@ function gpsForForm() {
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
 }
-
-/* Map page GPS button: drops a marker for the selected category */
 function dropGPSOnMap() {
   if (!window.isSecureContext) { toast('GPS needs HTTPS.'); return; }
   if (!('geolocation' in navigator)) { toast('Location not supported.'); return; }
@@ -1009,11 +1037,220 @@ function resizeImage(file, maxDim, quality) {
   });
 }
 
+/* ---------- Pl@ntNet identification (v37) ---------- */
+function plantnetKey() {
+  return (localStorage.getItem('farm-plantnet-key') || '').trim();
+}
+function toggleIdButtons() {
+  const g = $('btnIdGallery'), c = $('btnIdCam');
+  const show = g.hidden;
+  g.hidden = !show;
+  c.hidden = !show;
+}
+function startIdentify(source) {
+  if (!plantnetKey()) {
+    toast('Add your Pl@ntNet API key in Settings first.');
+    showTab('settings');
+    return;
+  }
+  toggleIdButtons(); // collapse the two source buttons again
+  if (source === 'camera') $('fIdPhotoCam').click();
+  else $('fIdPhoto').click();
+}
+async function onIdPhotoChosen(e) {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    idPhoto = await resizeImage(file, 1280, 0.8);
+  } catch {
+    toast('Could not read that photo.');
+    return;
+  }
+  openOrganModal();
+}
+function openOrganModal() {
+  idOrgan = 'leaf';
+  idResults = [];
+  idPickIdx = -1;
+  $('modalBody').innerHTML = `
+    <div class="rec-kicker">Pl@ntNet identify</div>
+    <h3>Which part is shown?</h3>
+    <img class="detail-photo" src="${idPhoto}" alt="Photo to identify">
+    <div class="seg wrap" id="segOrgan">
+      ${PLANTNET_ORGANS.map(o =>
+        `<button type="button" data-organ="${o}"${o === 'leaf' ? ' class="active"' : ''}>` +
+        `${o[0].toUpperCase()}${o.slice(1)}</button>`).join('')}
+    </div>
+    <div class="modal-actions">
+      <button type="button" id="btnIdRun" class="primary">Identify</button>
+      <button type="button" onclick="closeModal()">Cancel</button>
+    </div>
+    <p class="hint" id="idMsg"></p>`;
+  $('viewModal').hidden = false;
+  document.querySelectorAll('#segOrgan button').forEach(b =>
+    b.addEventListener('click', () => {
+      idOrgan = b.dataset.organ;
+      document.querySelectorAll('#segOrgan button').forEach(x =>
+        x.classList.toggle('active', x === b));
+    }));
+  $('btnIdRun').addEventListener('click', runIdentify);
+}
+async function runIdentify() {
+  const key = plantnetKey();
+  if (!key) { closeModal(); showTab('settings'); return; }
+  const btn = $('btnIdRun'), msg = $('idMsg');
+  btn.disabled = true;
+  msg.textContent = 'Identifying… (photo is sent to Pl@ntNet)';
+  const url = `https://my-api.plantnet.org/v2/identify/${PLANTNET_PROJECT}` +
+              `?lang=en&api-key=${encodeURIComponent(key)}`;
+  const form = new FormData();
+  form.append('organs', idOrgan);
+  form.append('images', dataURLtoBlob(idPhoto), 'photo.jpg');
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', body: form });
+  } catch {
+    btn.disabled = false;
+    msg.textContent = 'Could not reach Pl@ntNet (offline, or “expose my API key” / ' +
+      'authorized domain ozone2701.github.io not set in your Pl@ntNet account).';
+    return;
+  }
+  if (!res.ok) {
+    btn.disabled = false;
+    msg.textContent = res.status === 401 || res.status === 403
+      ? 'Pl@ntNet rejected the key or the domain — check the API key page settings.'
+      : `Pl@ntNet error ${res.status}. ${await safeErrText(res)}`;
+    return;
+  }
+  let data;
+  try { data = await res.json(); }
+  catch { btn.disabled = false; msg.textContent = 'Unexpected reply from Pl@ntNet.'; return; }
+  idResults = (data.results || []).slice(0, 5);
+  btn.disabled = false;
+  if (!idResults.length) { msg.textContent = 'No matching species found — try a clearer photo.'; return; }
+  idPickIdx = 0;
+  renderIdResults(data.remainingIdentificationRequests);
+}
+async function safeErrText(res) {
+  try {
+    const j = await res.json();
+    return j.message || '';
+  } catch { return ''; }
+}
+function renderIdResults(quotaLeft) {
+  $('modalBody').innerHTML = `
+    <div class="rec-kicker">Pl@ntNet · ${esc(idOrgan)} · top results</div>
+    <div id="idList">
+      ${idResults.map((r, i) => {
+        const sp = r.species || {};
+        const latin = sp.scientificNameWithoutAuthor || '?';
+        const author = sp.scientificNameAuthorship || '';
+        const common = (sp.commonNames && sp.commonNames[0]) || '';
+        const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
+        const pct = Math.round((r.score || 0) * 100);
+        return `<button type="button" class="idres${i === idPickIdx ? ' sel' : ''}" data-i="${i}">
+          <span class="idpct">${pct}%</span>
+          <span class="idtxt"><b>${esc(latin)}</b>${author ? ' ' + esc(author) : ''}
+            ${common ? `<br><small>${esc(common)}</small>` : ''}
+            ${family ? `<br><small>${esc(family)}</small>` : ''}</span>
+        </button>`;
+      }).join('')}
+    </div>
+    <div class="modal-actions">
+      <button type="button" id="btnIdUse" class="primary">Use this plant</button>
+      <button type="button" onclick="closeModal()">Cancel</button>
+    </div>
+    ${quotaLeft != null ? `<p class="hint">Identifications left today: ${esc(quotaLeft)}</p>` : ''}`;
+  document.querySelectorAll('.idres').forEach(b =>
+    b.addEventListener('click', () => {
+      idPickIdx = +b.dataset.i;
+      document.querySelectorAll('.idres').forEach(x =>
+        x.classList.toggle('sel', x === b));
+    }));
+  $('btnIdUse').addEventListener('click', openIdCategoryStep);
+}
+function openIdCategoryStep() {
+  const r = idResults[idPickIdx];
+  if (!r) return;
+  const sp = r.species || {};
+  const common = (sp.commonNames && sp.commonNames[0]) || '';
+  const latin = sp.scientificNameWithoutAuthor || '';
+  $('modalBody').innerHTML = `
+    <div class="rec-kicker">Log as…</div>
+    <h3>${esc(latin)}${common ? ` (${esc(common)})` : ''}</h3>
+    <p class="hint">Pl@ntNet can't tell which list it belongs to — pick the record type:</p>
+    <div id="idCats">
+      ${ID_CATS.map(k => `<button type="button" class="idres" data-kind="${k}">
+        <span class="idpct" style="background:${CAT_STYLE[k].fill};color:#1c2416"></span>
+        <span class="idtxt"><b>${esc(CAT_META[k].label)}</b></span></button>`).join('')}
+    </div>
+    <div class="modal-actions">
+      <button type="button" onclick="closeModal()">Cancel</button>
+    </div>`;
+  document.querySelectorAll('#idCats .idres').forEach(b =>
+    b.addEventListener('click', () => confirmIdentification(b.dataset.kind)));
+}
+function confirmIdentification(kind) {
+  const r = idResults[idPickIdx];
+  if (!r || !idPhoto) return;
+  const sp = r.species || {};
+  const latin = sp.scientificNameWithoutAuthor || '';
+  const author = sp.scientificNameAuthorship || '';
+  const common = (sp.commonNames && sp.commonNames[0]) || '';
+  const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
+  draftId = {
+    latin, latin_author: author, common, family,
+    organ: idOrgan, score: r.score ?? null, source: 'plantnet'
+  };
+  const displayName = common || latin;
+  closeModal();
+  resetForm();
+  routeKind(kind);
+  if (kind === 'invasive') setPlant(displayName);
+  else if (kind === 'native') setSpeciesValue(displayName);
+  else $('fSpeciesType').value = displayName;
+  photos = [idPhoto];
+  idPhoto = null;
+  idResults = [];
+  renderThumbs();
+  showTab(logPage);
+  gpsForForm();
+  toast('Species filled in — check it, add details, then Save.');
+}
+async function testPlantnetKey() {
+  const key = plantnetKey();
+  const out = $('keyTestResult');
+  if (!out) return;
+  if (!key) { out.textContent = 'Enter your API key first.'; return; }
+  out.textContent = 'Testing…';
+  const url = `https://my-api.plantnet.org/v2/identify/${PLANTNET_PROJECT}?lang=en&api-key=${encodeURIComponent(key)}`;
+  const form = new FormData();
+  form.append('organs', 'leaf');
+  form.append('images', new Blob([new Uint8Array([
+    0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x01, 0x00, 0x48,
+    0x00, 0x48, 0x00, 0x00, 0xFF, 0xD9
+  ])], { type: 'image/jpeg' }), 'test.jpg');
+  try {
+    const res = await fetch(url, { method: 'POST', body: form });
+    if (res.status === 401 || res.status === 403) {
+      out.textContent = 'Reached Pl@ntNet, but the key/domain was rejected — ' +
+        'check “expose my API key” and the authorized domain ozone2701.github.io.';
+    } else {
+      out.textContent = `Connection OK (Pl@ntNet answered with status ${res.status} — ` +
+        'a real photo will identify normally).';
+    }
+  } catch {
+    out.textContent = 'Blocked before reaching Pl@ntNet — tick “expose my API key” and ' +
+      'add the domain ozone2701.github.io on the Pl@ntNet API key page, then retry.';
+  }
+}
+
 /* ---------- Repeat last ---------- */
 function routeToRecord(r) {
   routeKind(r.kind || 'invasive');
   if (r.kind === 'invasive') setPlant(r.plant);
-  else if (r.kind === 'native') $('fSpecies').value = r.plant;
+  else if (r.kind === 'native') setSpeciesValue(r.plant);
   else $('fSpeciesType').value = r.plant;
 }
 function repeatLast() {
@@ -1022,6 +1259,12 @@ function repeatLast() {
   if (!last) { toast('No previous record yet.'); return; }
   resetForm();
   routeToRecord(last);
+  draftId = last.latin ? {
+    latin: last.latin, latin_author: last.latin_author || '',
+    common: last.common || '', family: last.family || '',
+    organ: last.id_organ || '', score: last.id_score ?? null,
+    source: last.id_source || ''
+  } : null;
   $('fMethod').value = last.method || METHODS[0];
   const k = last.kind || 'invasive';
   if (k !== 'fungi' && k !== 'lichen') {
@@ -1086,6 +1329,11 @@ async function saveRecord() {
     lat = c.lat; lon = c.lng; locSrc = 'line';
   }
   const healthVal = $('fHealth').value;
+  const idSrc = draftId || (existing ? {
+    latin: existing.latin, latin_author: existing.latin_author,
+    common: existing.common, family: existing.family,
+    organ: existing.id_organ, score: existing.id_score, source: existing.id_source
+  } : null);
   const rec = {
     id: editingId || uid(),
     kind,
@@ -1102,6 +1350,13 @@ async function saveRecord() {
     count: countTxt ? Number(countTxt) : null,
     count_type: countTxt ? draftCountType : '',
     density: draftDensity || '',
+    latin: (idSrc && idSrc.latin) || '',
+    latin_author: (idSrc && idSrc.latin_author) || '',
+    common: (idSrc && idSrc.common) || '',
+    family: (idSrc && idSrc.family) || '',
+    id_organ: (idSrc && idSrc.organ) || '',
+    id_score: (idSrc && idSrc.score != null) ? idSrc.score : null,
+    id_source: (idSrc && idSrc.source) || '',
     lat, lon,
     acc: (usePoly || useLine) ? null : draftLoc.acc,
     locSrc,
@@ -1132,6 +1387,7 @@ async function saveRecord() {
 function resetForm() {
   editingId = null;
   photos = [];
+  draftId = null;
   $('recordForm').reset();
   syncKeepNotesBox();
   $('fDatetime').value = nowForInput();
@@ -1166,7 +1422,7 @@ function filteredRecords() {
       if ((fKind === 'invasive' || fKind === 'wildflower' || fKind === 'fungi' || fKind === 'lichen') && k !== fKind) return false;
       if (fFollowupOnly && !r.followup) return false;
       if (!fSearch) return true;
-      return `${r.plant} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
+      return `${r.plant} ${r.latin || ''} ${r.common || ''} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
     })
     .sort((a, b) => (b.datetime || '').localeCompare(a.datetime || '') ||
                     (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -1196,6 +1452,10 @@ function flagBadges(r) {
   if (r.removed) out += '<span class="badge removed">Removed</span>';
   if (r.firewood) out += '<span class="badge fire">Fire-wood</span>';
   return out;
+}
+function idBadge(r) {
+  if (!r.id_score) return '';
+  return `<span class="badge">Pl@ntNet ${Math.round(r.id_score * 100)}%</span>`;
 }
 function locBadge(r) {
   if (r.lat == null) return '<span class="badge noloc">No location</span>';
@@ -1230,7 +1490,7 @@ function renderList() {
         <div class="rec-sub">${esc(fmtDT(r.datetime))} · ${methodTxt}
           ${r.size ? '· ' + esc(r.size) : ''}${countText(r)}
           ${r.amount != null && r.unit ? '· ' + esc(`${r.amount} ${r.unit}`) : ''}
-          ${r.density ? '· ' + esc(r.density) + ' density' : ''} ${locBadge(r)}</div>
+          ${r.density ? '· ' + esc(r.density) + ' density' : ''} ${idBadge(r)} ${locBadge(r)}</div>
         ${r.notes ? `<div class="rec-notes">${esc(r.notes)}</div>` : ''}
       </div>
       <div class="rec-actions">
@@ -1265,6 +1525,14 @@ function healthText(r) {
     ? esc(`Other — ${r.healthOther}`)
     : esc(r.health);
 }
+function idText(r) {
+  if (!r.latin && !r.id_score) return '—';
+  const pct = r.id_score != null ? ` · ${Math.round(r.id_score * 100)}%` : '';
+  const organ = r.id_organ ? ` (${esc(r.id_organ)})` : '';
+  return `${r.latin ? esc(r.latin) + (r.latin_author ? ' ' + esc(r.latin_author) : '') : ''}` +
+         `${r.common ? ` — ${esc(r.common)}` : ''}${pct}${organ}` +
+         `${r.family ? ` · ${esc(r.family)}` : ''}`;
+}
 function viewRecord(id) {
   const r = records.find(x => x.id === id);
   if (!r) return;
@@ -1281,6 +1549,7 @@ function viewRecord(id) {
     <h3>${esc(r.plant)} ${kindBadge(r)} ${floweringBadge(r)} ${flagBadges(r)}</h3>
     <table class="detail">
       <tr><th>Date &amp; time</th><td>${esc(fmtDT(r.datetime))}</td></tr>
+      <tr><th>Identification</th><td>${idText(r)}</td></tr>
       <tr><th>Treatment</th><td>${esc(r.method || '—')}</td></tr>
       ${(kind !== 'fungi' && kind !== 'lichen') ? `<tr><th>Flowering</th><td>${r.flowering ? 'Yes' : '—'}</td></tr>
       <tr><th>Health</th><td>${healthText(r)}</td></tr>` : ''}
@@ -1309,6 +1578,11 @@ function editRecord(id) {
   editingId = r.id;
   closeModal();
   routeToRecord(r);
+  draftId = r.latin ? {
+    latin: r.latin, latin_author: r.latin_author || '',
+    common: r.common || '', family: r.family || '',
+    organ: r.id_organ || '', score: r.id_score ?? null, source: r.id_source || ''
+  } : null;
   let dtv = r.datetime || '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dtv)) {
     const n = new Date();
@@ -1422,8 +1696,8 @@ function renderMapMarkers() {
   const withLoc = records.filter(r => r.lat != null && r.lon != null);
   for (const r of withLoc) {
     const k = r.kind || 'invasive';
-    if (!markerVis[k]) continue;                    /* v31: per-type visibility */
-    if (fFollowupOnly && !r.followup) continue;     /* v31: follow-up-only toggle */
+    if (!markerVis[k]) continue;
+    if (fFollowupOnly && !r.followup) continue;
     const st = styleFor(r);
     const open = () => { if (!pickMode) viewRecord(r.id); };
     if (r.poly && r.poly.length >= 3) {
@@ -1446,8 +1720,8 @@ function renderMapMarkers() {
   }
 }
 
-/* ---------- Pick session (v31 flow) ---------- */
-function pickOnMap() { /* "Edit pin" button on the log form */
+/* ---------- Pick session ---------- */
+function pickOnMap() {
   setCentreMode = false;
   pendingKind = currentKind();
   syncChooser();
@@ -1461,7 +1735,6 @@ function pickOnMap() { /* "Edit pin" button on the log form */
 function startPick(kind, mode, fromDraft) {
   pickKind = kind;
   pickMode = mode;
-  lastPickMode = mode;
   if (pickOrigin !== 'form') pickOrigin = 'map';
   $('chipsMap').hidden = true;
   setPickMode(mode);
@@ -1485,10 +1758,7 @@ function startPick(kind, mode, fromDraft) {
 function choosePickMode(mode) {
   if (setCentreMode) { toast('Pick-centre mode: place one pin, then tap ✓.'); return; }
   if (pickMode === mode) return;
-  if (pickMode) {
-    setPickMode(mode);       /* switch between point/area/hedge within a session */
-    return;
-  }
+  if (pickMode) { setPickMode(mode); return; }
   if (!pendingKind) { toast('First tap a category button at the top (e.g. Invasive).'); return; }
   pickOrigin = 'map';
   startPick(pendingKind, mode, false);
@@ -1498,7 +1768,6 @@ function choosePickMode(mode) {
 }
 function setPickMode(m) {
   pickMode = m;
-  lastPickMode = m;
   const isPoint = (m === 'point');
   $('btnUndoVertex').hidden = isPoint;
   $('btnClearShape').hidden = isPoint;
@@ -1518,16 +1787,15 @@ function placePointMarker(latlng, kind, fix) {
   const acc = fix && fix.acc != null ? fix.acc : null;
   const src = fix && fix.src ? fix.src : 'map';
   const icon = pinIcon(kind ? (CAT_STYLE[kind] || CAT_STYLE.invasive).stroke : PIN_BLUE);
-  const recolour = (m) => m.setIcon(icon);
   if (!pickMarker) {
     pickMarker = L.marker(latlng, { draggable: true, icon }).addTo(map);
     pickMarker.on('dragend', () => {
       pickMarker._src = 'map'; pickMarker._acc = null;
-      if (pickKind && !setCentreMode) recolour(pickMarker);
+      if (pickKind && !setCentreMode) pickMarker.setIcon(icon);
     });
   } else {
     pickMarker.setLatLng(latlng);
-    recolour(pickMarker);
+    pickMarker.setIcon(icon);
   }
   pickMarker._src = src;
   pickMarker._acc = acc;
@@ -1544,6 +1812,7 @@ function addVertex(latlng) {
   updatePickPoly();
   showPickBar();
 }
+let vertexMarkers = [], pickPoly = null, pickMarker = null;
 function updatePickPoly() {
   const coords = vertexMarkers.map(m => m.getLatLng());
   if (pickMode === 'area') {
@@ -1588,7 +1857,7 @@ function endPickSessionUI() {
   pickMode = null;
   setCentreMode = false;
   $('pickPanel').hidden = true;
-  if (!setCentreMode) $('chipsMap').hidden = false;
+  $('chipsMap').hidden = false;
   clearTempPick();
   syncPickButtons();
 }
@@ -1598,7 +1867,6 @@ function confirmPick() {
     const p = pickMarker.getLatLng();
     localStorage.setItem('farm-centre', JSON.stringify({ lat: p.lat, lon: p.lng }));
     endPickSessionUI();
-    $('chipsMap').hidden = false;
     applyDefaultView();
     updateCentreStatus();
     toast('Default centre saved — returning to Settings.');
@@ -1653,11 +1921,11 @@ function confirmPick() {
 }
 function cancelPick() {
   const wasForm = (pickOrigin === 'form');
-  endPickSessionUI();   /* ✕ keeps the highlighted category so you can start again */
+  endPickSessionUI();
   if (wasForm) showTab(logPage);
 }
 
-/* ---------- Compass puck (blue dot + heading cone, v30/31) ---------- */
+/* ---------- Compass puck ---------- */
 let coneDeg = 0;
 function puckIcon() {
   return L.divIcon({
@@ -1682,9 +1950,9 @@ function rotateCone() {
 function onOrientation(e) {
   let h = null;
   if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) {
-    h = e.webkitCompassHeading;            // iOS Safari true heading
+    h = e.webkitCompassHeading;
   } else if (e.alpha != null) {
-    h = (360 - e.alpha) % 360;             // Android fallback
+    h = (360 - e.alpha) % 360;
   }
   if (h == null) return;
   headingVal = Math.round(h);
@@ -1714,7 +1982,7 @@ async function onCompassTap() {
   try {
     if (typeof DeviceOrientationEvent !== 'undefined' &&
         typeof DeviceOrientationEvent.requestPermission === 'function') {
-      const res = await DeviceOrientationEvent.requestPermission(); // iOS: tap-only
+      const res = await DeviceOrientationEvent.requestPermission();
       if (res !== 'granted') { toast('Compass permission denied.'); return; }
     }
   } catch { toast('Compass not available on this device.'); return; }
@@ -1754,6 +2022,11 @@ function featureProps(r) {
     kind: r.kind || 'invasive',
     fungi_type: r.fungi_type || (r.kind === 'lichen' ? 'Lichen' : ''),
     plant: r.plant, datetime: r.datetime, method: r.method,
+    latin: r.latin || '', latin_author: r.latin_author || '',
+    common_name: r.common || '', family: r.family || '',
+    id_organ: r.id_organ || '',
+    id_score: (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : null,
+    id_source: r.id_source || '',
     flowering: !!r.flowering,
     health: r.health || '',
     health_other: r.healthOther || r.health_other || '',
@@ -1813,7 +2086,9 @@ function exportGeoJSON() {
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 function exportCSV() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
-  const head = ['id', 'kind', 'fungi_type', 'plant', 'datetime', 'method', 'flowering',
+  const head = ['id', 'kind', 'fungi_type', 'plant',
+    'latin', 'latin_author', 'common_name', 'family', 'id_organ', 'id_score', 'id_source',
+    'datetime', 'method', 'flowering',
     'health', 'health_other', 'size',
     'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
     'latitude', 'longitude', 'accuracy_m', 'location_source',
@@ -1823,7 +2098,11 @@ function exportCSV() {
   const rows = records.map(r => [
     r.id, r.kind || 'invasive',
     r.fungi_type || (r.kind === 'lichen' ? 'Lichen' : ''),
-    r.plant, r.datetime, r.method,
+    r.plant,
+    r.latin || '', r.latin_author || '', r.common || '', r.family || '',
+    r.id_organ || '', (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : '',
+    r.id_source || '',
+    r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
     r.health || '', (r.healthOther || r.health_other || ''), r.size || '',
     r.amount, r.unit, areaM2Of(r) ?? '', lengthMOf(r) ?? '',
@@ -1837,7 +2116,6 @@ function exportCSV() {
     r.notes, r.createdAt, r.updatedAt
   ].map(csvCell).join(','));
   download(`rewilder-${fileStamp()}.csv`,
-    '\uFEFF' + [head.map(csvCell).join(','), ...rows].join('\\r\\n') === null ? '' :
     '\uFEFF' + [head.map(csvCell).join(','), ...rows].join('\r\n'), 'text/csv');
   toast('CSV exported.');
 }
