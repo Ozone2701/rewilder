@@ -450,3 +450,5 @@ table.detail td { padding: 7px 0; }
 }
 .idno .i { width: 18px; height: 18px; margin: 0; }
 .idcard.sel { border-color: var(--line); background: var(--field); }
+
+.badge.mushroom { background: #f8c9a0; color: #8a3d12; }
