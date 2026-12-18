@@ -40,56 +40,71 @@
   <!-- MAP -->
   <section id="view-map" class="view active">
     <div id="map" aria-label="Map of records (OpenStreetMap / Esri imagery)"></div>
+
     <div id="mapOver">
       <div id="chipsMap" class="chips">
-        <button type="button" data-kind="all" class="mchip active">All work</button>
         <button type="button" data-kind="invasive" class="mchip">Invasive</button>
-        <button type="button" data-kind="trees" class="mchip">Trees</button>
+        <button type="button" data-kind="native" class="mchip">Native tree</button>
+        <button type="button" data-kind="nonnative" class="mchip">Non-native tree</button>
         <button type="button" data-kind="wildflower" class="mchip">Flowers</button>
         <button type="button" data-kind="fungi" class="mchip">Fungi</button>
         <button type="button" data-kind="lichen" class="mchip">Lichen</button>
-        <button type="button" id="mapFollowChip" class="mchip">Follow-up</button>
       </div>
     </div>
+
     <div id="mapBtns">
       <button id="btnBase" class="mbtn" type="button" aria-label="Toggle satellite view">
         <svg viewBox="0 0 24 24" class="i"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
       </button>
-      <button id="btnLocate" class="mbtn" type="button" aria-label="Locate me">
+      <button id="btnLocate" class="mbtn" type="button" aria-label="Drop GPS pin">
         <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="7"/><line x1="12" y1="1" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="23"/><line x1="1" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="23" y2="12"/><circle cx="12" cy="12" r="2.5"/></svg>
       </button>
       <button id="btnCompass" class="mbtn" type="button" aria-label="Show my position and heading">
         <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
       </button>
+      <div class="btnsep" aria-hidden="true"></div>
+      <button id="btnPickPoint" class="mbtn" type="button" aria-label="Point">
+        <svg viewBox="0 0 24 24" class="i"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+      </button>
+      <button id="btnPickArea" class="mbtn" type="button" aria-label="Area">
+        <svg viewBox="0 0 24 24" class="i"><polygon points="12 3 21 9 17 20 7 20 3 9"/></svg>
+      </button>
+      <button id="btnPickHedge" class="mbtn" type="button" aria-label="Hedge line">
+        <svg viewBox="0 0 24 24" class="i"><polyline points="2 18 7 10 12 15 17 6 22 12"/></svg>
+      </button>
     </div>
-    <div id="pickPanel" hidden>
-      <div class="seg" id="segPick">
-        <button type="button" data-mode="point" class="active">Point</button>
-        <button type="button" data-mode="area">Area</button>
-        <button type="button" data-mode="line">Hedge</button>
-      </div>
-      <div class="pickrow">
-        <div id="areaReadout" hidden></div>
-        <div id="pickIcons">
-          <button id="btnUndoVertex" type="button" class="ibtn" aria-label="Undo last point" hidden>
-            <svg viewBox="0 0 24 24" class="i"><polyline points="1 4 1 10 7 10"/><path d="M3.5 15a9 9 0 1 0 2-9.5L1 10"/></svg>
-          </button>
-          <button id="btnClearShape" type="button" class="ibtn" aria-label="Clear drawing" hidden>
-            <svg viewBox="0 0 24 24" class="i"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          </button>
-          <button id="btnPickDone" type="button" class="ibtn primary" aria-label="Use this location">
-            <svg viewBox="0 0 24 24" class="i"><polyline points="20 6 9 17 4 12"/></svg>
-          </button>
-          <button id="btnPickCancel" type="button" class="ibtn danger" aria-label="Cancel">
-            <svg viewBox="0 0 24 24" class="i"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-      </div>
-    </div>
-    <button id="btnLogWork" type="button">
-      <svg viewBox="0 0 24 24" class="i"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      Log work
+
+    <button id="btnEye" class="mbtn" type="button" aria-label="Show or hide record markers">
+      <svg viewBox="0 0 24 24" class="i"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
+    <div id="markerPop" hidden>
+      <button type="button" class="prow" data-vis="invasive"><span class="dot" style="background:#aecde9"></span>Invasive</button>
+      <button type="button" class="prow" data-vis="native"><span class="dot" style="background:#b7d6b2"></span>Native</button>
+      <button type="button" class="prow" data-vis="nonnative"><span class="dot" style="background:#f4ddb0"></span>Non-native</button>
+      <button type="button" class="prow" data-vis="wildflower"><span class="dot" style="background:#dcc6ea"></span>Flowers</button>
+      <button type="button" class="prow" data-vis="fungi"><span class="dot" style="background:#dcc8b4"></span>Fungi</button>
+      <button type="button" class="prow" data-vis="lichen"><span class="dot" style="background:#bfe0de"></span>Lichen</button>
+      <button type="button" class="prow all" id="popAll">Show all</button>
+      <button type="button" class="prow" id="popFollow">Follow-up only</button>
+    </div>
+
+    <div id="pickPanel" hidden>
+      <div id="areaReadout" hidden></div>
+      <div id="pickIcons">
+        <button id="btnUndoVertex" type="button" class="ibtn" aria-label="Undo last point" hidden>
+          <svg viewBox="0 0 24 24" class="i"><polyline points="1 4 1 10 7 10"/><path d="M3.5 15a9 9 0 1 0 2-9.5L1 10"/></svg>
+        </button>
+        <button id="btnClearShape" type="button" class="ibtn" aria-label="Clear drawing" hidden>
+          <svg viewBox="0 0 24 24" class="i"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+        </button>
+        <button id="btnPickDone" type="button" class="ibtn primary" aria-label="Confirm">
+          <svg viewBox="0 0 24 24" class="i"><polyline points="20 6 9 17 4 12"/></svg>
+        </button>
+        <button id="btnPickCancel" type="button" class="ibtn danger" aria-label="Cancel">
+          <svg viewBox="0 0 24 24" class="i"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+    </div>
   </section>
 
   <!-- LOG WORK -->
@@ -162,14 +177,14 @@
       <p class="hint">A location is required. Use GPS outdoors (allow when the browser asks),
       or Edit pin to place a point, draw an area, or trace a hedge line on the map.</p>
 
-      <h3 class="plain-h">Details</h3>
+      <h3 class="plain-h" id="detailsHead">Details</h3>
 
       <div id="methodWrap">
         <label for="fMethod">Treatment method</label>
         <select id="fMethod"></select>
       </div>
 
-      <div class="checkgrid">
+      <div class="checkgrid" id="checkgrid">
         <div id="floweringWrap" hidden>
           <label class="check"><input id="fFlowering" type="checkbox"> Flowering</label>
         </div>
@@ -287,6 +302,41 @@
       <input id="fTownland" placeholder="Type the name…" autocomplete="off">
       <p class="hint">Shows as the chip beside the app title. Manual naming only —
       this is a display name; records are unchanged.</p>
+    </div>
+
+    <div class="card">
+      <h3>Default map view</h3>
+      <div class="row2">
+        <div>
+          <label for="fViewWidth">Main map width (m)</label>
+          <input id="fViewWidth" type="number" inputmode="numeric" min="20" step="10">
+        </div>
+        <div>
+          <label for="fMiniWidth">Mini-map width (m)</label>
+          <input id="fMiniWidth" type="number" inputmode="numeric" min="20" step="10">
+        </div>
+      </div>
+      <p class="hint">Smaller number = more zoomed-in. Mini-map uses the same saved centre
+      until a location is set for that record.</p>
+      <label>Centre</label>
+      <div id="centreStatus" class="hint"></div>
+      <div class="btnrow">
+        <button id="btnSetCentre" type="button" class="btn">
+          <svg viewBox="0 0 24 24" class="i btnico"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+          Set centre on map
+        </button>
+        <button id="btnClearCentre" type="button" class="btn">Clear centre</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Pages</h3>
+      <label class="check"><input id="pgInv" type="checkbox"> Invasives</label>
+      <label class="check"><input id="pgTree" type="checkbox"> Trees &amp; plants</label>
+      <label class="check"><input id="pgFungi" type="checkbox"> Fungi &amp; lichen</label>
+      <label class="check"><input id="pgList" type="checkbox"> Records</label>
+      <p class="hint">Untick to hide a page. Map and Settings always stay. Hidden tabs and
+      their buttons on the map disappear.</p>
     </div>
 
     <div class="card">

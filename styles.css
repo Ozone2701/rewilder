@@ -6,6 +6,8 @@
   --sage: #eaecdc;
   --ink: #21301f; --sub: #6f7a68; --line: #e0dac8;
   --header: #f4f1e8; --header-ink: #21301f;
+  --glass: rgba(253,252,246,.62); --glass-line: rgba(255,255,255,.5);
+  --glass-hi: rgba(255,255,255,.35);
   --radius: 14px;
   --serif: "New York", Georgia, "Times New Roman", serif;
 }
@@ -16,6 +18,8 @@ html[data-theme="dark"] {
   --sage: #232b1d;
   --ink: #ece7dd; --sub: #a29c8e; --line: #3a4232;
   --header: #14170f; --header-ink: #ece7dd;
+  --glass: rgba(24,29,18,.60); --glass-line: rgba(255,255,255,.16);
+  --glass-hi: rgba(255,255,255,.14);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -169,6 +173,8 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 .mchip.on { border-color: var(--orange); color: var(--orange); background: #fff3e0; }
 html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 
+.filters { margin-bottom: 12px; }
+
 .loccard { padding: 10px; }
 #locPreview {
   height: 150px; border-radius: 10px; overflow: hidden;
@@ -245,23 +251,87 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
+/* ---------- Map overlays (liquid glass, v31) ---------- */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  border: 1px solid var(--glass-line);
+}
 #mapOver {
   position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1000;
   pointer-events: none;
 }
 #mapOver > * { pointer-events: auto; }
+#chipsMap {
+  border-radius: 14px; padding: 6px; width: fit-content; max-width: 100%;
+}
+#chipsMap .mchip { background: var(--glass-hi); border-color: var(--glass-line); }
+#chipsMap .mchip.active { background: var(--green); color: #fff; border-color: var(--green-dark); }
 #mapBtns {
   position: absolute; top: calc(64px + env(safe-area-inset-top)); right: 12px;
   z-index: 1000; display: flex; flex-direction: column; gap: 8px;
 }
+.btnsep { height: 2px; width: 26px; margin: 2px auto; background: var(--glass-line); border-radius: 2px; }
 .mbtn {
   min-height: 44px; min-width: 52px; padding: 8px;
-  border: 1px solid var(--line); border-radius: 12px;
-  background: var(--card); color: var(--ink);
+  border: 1px solid var(--glass-line); border-radius: 12px;
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(16px);
+  backdrop-filter: saturate(180%) blur(16px);
+  color: var(--ink);
   display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 1px 4px rgba(0,0,0,.2);
+  box-shadow: 0 1px 4px rgba(0,0,0,.25);
 }
 .mbtn.on { background: var(--green); border-color: var(--green-dark); color: #fff; }
+#btnEye {
+  position: absolute; right: 12px;
+  bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1001;
+}
+#markerPop {
+  position: absolute; right: 12px;
+  bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 1002;
+  min-width: 200px; border-radius: 14px; padding: 8px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.prow {
+  display: flex; align-items: center; gap: 10px;
+  border: 1px solid var(--glass-line); border-radius: 10px;
+  background: var(--glass-hi); color: var(--ink);
+  font-weight: 700; font-size: .9rem; padding: 10px 12px;
+}
+.prow .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(0,0,0,.25); flex: 0 0 auto; }
+.prow.on { background: var(--green); border-color: var(--green-dark); color: #fff; }
+.prow.all { color: var(--green); }
+html[data-theme="dark"] .prow.all { color: var(--leaf); }
+#pickPanel {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1002;
+  width: max-content; max-width: 94vw;
+  border-radius: 14px; padding: 10px;
+}
+#areaReadout {
+  text-align: center; font-weight: 700; font-size: .82rem; color: var(--ink);
+  margin: 0 0 8px;
+}
+#pickIcons {
+  display: flex; justify-content: center; align-items: center;
+  gap: 12px; flex-wrap: wrap;
+}
+.ibtn {
+  width: 46px; height: 46px; padding: 0; margin: 0;
+  border: 1px solid var(--glass-line); border-radius: 12px;
+  background: var(--glass-hi); color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+}
+.ibtn.primary { background: var(--green); border-color: var(--green-dark); color: #fff; }
+.ibtn.danger { color: var(--danger); }
+.vtx {
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #1565c0; border: 3px solid #fff;
+  box-shadow: 0 0 0 2px rgba(21,101,192,.35), 0 1px 4px rgba(0,0,0,.45);
+  cursor: grab;
+}
 .puck { position: relative; width: 56px; height: 56px; }
 .puck-cone {
   position: absolute; inset: 0; width: 100%; height: 100%;
@@ -275,32 +345,6 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
   background: #1e88e5; border: 3px solid #fff;
   box-shadow: 0 0 5px rgba(0,0,0,.35);
 }
-#btnLogWork {
-  position: absolute; right: 12px;
-  bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 1000;
-  border: 0; border-radius: 999px; padding: 13px 20px;
-  background: var(--green); color: #fff; font-weight: 800; font-size: 1rem;
-  display: flex; align-items: center; gap: 6px;
-  box-shadow: 0 4px 12px rgba(36,59,40,.45);
-}
-#pickPanel {
-  position: absolute; left: 8px; right: 8px; bottom: 12px; z-index: 1001;
-  background: var(--card); border: 2px solid var(--green);
-  border-radius: 12px; padding: 8px; font-weight: 600; font-size: .85rem;
-}
-#pickPanel .seg { margin: 0; }
-#pickPanel .seg button { min-height: 40px; font-size: .88rem; }
-.pickrow { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-#areaReadout { flex: 1; min-width: 0; font-weight: 700; font-size: .8rem; color: var(--ink); }
-#pickIcons { display: flex; gap: 8px; flex: 0 0 auto; margin-left: auto; }
-.ibtn {
-  width: 44px; height: 44px; padding: 0; margin: 0;
-  border: 1px solid var(--line); border-radius: 12px;
-  background: var(--field); color: var(--ink);
-  display: flex; align-items: center; justify-content: center;
-}
-.ibtn.primary { background: var(--green); border-color: var(--green-dark); color: #fff; }
-.ibtn.danger { color: var(--danger); }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--card); color: var(--ink); }
 
 .modal {

@@ -1,19 +1,23 @@
 /* =====================================================================
-   Rewilder — app.js (v30)
+   Rewilder — app.js (v31)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
+   v31: new map flow (category chooser -> pin/area/hedge), marker
+   visibility pop-out, default map view settings, hide-pages setting,
+   glass map overlays, fungi page slimmed.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v30'; // shown in Settings — set by this file
+const APP_VERSION = 'v31'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
-const MAP_LAST_ZOOM = 16;
 const MAP_MAX_ZOOM = 22;
 const MAP_NATIVE_ZOOM = 19;
 const PREVIEW_POINT_M = 100;  // mini-map span for a point location
 const DEFAULT_PLANT = 'Rhododendron ponticum';
+const DEFAULT_VIEW_M = 400;   // main map width in metres (before user sets it)
+const DEFAULT_MINI_M = 200;   // mini-map width in metres
 
 const COMMON_PLANTS = [
   'Rhododendron ponticum', 'Himalayan cotoneaster', 'Cherry laurel',
@@ -90,7 +94,7 @@ const FOLLOWUP_STROKE = '#d84315';
 const KINDS = Object.keys(CAT_META);
 const MAX_PHOTOS = 4;
 
-const PIN_BLUE = '#1565c0', PIN_RED = '#d32f2f';
+const PIN_BLUE = '#1565c0';
 function pinIcon(color) {
   return L.divIcon({
     className: '',
@@ -107,14 +111,10 @@ const ICO = {
   cam: '<svg viewBox="0 0 24 24" class="i"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>',
   pin: '<svg viewBox="0 0 24 24" class="i"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
   sun: '<svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
-  moon: '<svg viewBox="0 0 24 24" class="i"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>',
-  layers: '<svg viewBox="0 0 24 24" class="i"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
-  map: '<svg viewBox="0 0 24 24" class="i"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>'
+  moon: '<svg viewBox="0 0 24 24" class="i"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>'
 };
 
-/* ---------- Safe wiring (v26) ----------
-   A missing element logs a warning instead of crashing startup,
-   so one paste slip can never take the whole app down again. */
+/* ---------- Safe wiring (v26) ---------- */
 function on(id, ev, fn) {
   const el = document.getElementById(id);
   if (el) el.addEventListener(ev, fn);
@@ -131,6 +131,7 @@ const uid = () => (window.crypto && crypto.randomUUID)
 
 function toast(msg, ms = 2600) {
   const t = $('toast');
+  if (!t) return;
   t.textContent = msg; t.hidden = false;
   clearTimeout(toast._h);
   toast._h = setTimeout(() => { t.hidden = true; }, ms);
@@ -197,6 +198,12 @@ function centroidOf(poly) {
   for (const p of poly) { la += p[0]; lo += p[1]; }
   return { lat: la / poly.length, lng: lo / poly.length };
 }
+/* zoom so that ~widthM metres span the visible width of a map of px pixels */
+function zoomForWidth(widthM, px, lat) {
+  const mppBase = 156543.03392 * Math.cos(lat * Math.PI / 180);
+  const z = Math.log2(((px || 300) * mppBase) / Math.max(10, widthM));
+  return Math.min(MAP_MAX_ZOOM, Math.max(4, Math.round(z)));
+}
 
 /* ---------- Local database (IndexedDB) ---------- */
 const DB_NAME = 'farm-log', DB_STORE = 'records';
@@ -237,20 +244,24 @@ let fungiSel = 'fungi';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let locMap = null, locLayer = null;
-let pickMode = null;
+let pickMode = null;          // 'point' | 'area' | 'line'
 let lastPickMode = 'point';
 let pickMarker = null, vertexMarkers = [], pickPoly = null;
-let locCentered = false;
+let pickKind = null;          // category colour for the pin/drawing
+let pickOrigin = 'map';       // 'map' flow or 'form' (Edit pin)
+let pendingKind = null;       // highlighted chooser chip
+let setCentreMode = false;    // Settings: choose default centre
+let mapInitialised = false;
 let locBusy = false;
-let pinGps = { flag: false, acc: null };
-let formPin = null;
-let formPinStash = null;
+let markerVis = {
+  invasive: true, native: true, nonnative: true,
+  wildflower: true, fungi: true, lichen: true
+};
 let headingOn = false, headingVal = null, followHeading = false;
-let geoWatchId = null, puckMarker = null, puckAccCircle = null;
+let geoWatchId = null, puckMarker = null;
 
 /* ---------- Init ---------- */
 async function init() {
-  /* version marker FIRST — if this shows, this exact file is running */
   try { $('appVersion').textContent = 'Rewilder ' + APP_VERSION; } catch {}
 
   showTab('map');
@@ -309,7 +320,7 @@ async function init() {
     const b = e.target.closest('button[data-i]');
     if (b) { photos.splice(+b.dataset.i, 1); renderThumbs(); }
   });
-  on('btnGPS', 'click', useGPS);
+  on('btnGPS', 'click', gpsForForm);
   on('btnPickMap', 'click', pickOnMap);
   on('btnCancelEdit', 'click', resetForm);
   on('btnRepeatLast', 'click', repeatLast);
@@ -321,29 +332,71 @@ async function init() {
   document.querySelectorAll('#segDensity button').forEach(b =>
     b.addEventListener('click', () => setDensity(b.dataset.density)));
 
-  /* filters */
-  document.querySelectorAll('.chips [data-kind]').forEach(b =>
+  /* records page filters */
+  document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
     b.addEventListener('click', () => setKindFilter(b.dataset.kind)));
   on('btnFollowupFilter', 'click', toggleFollowFilter);
-  on('mapFollowChip', 'click', toggleFollowFilter);
   on('fSearch', 'input', e => { fSearch = e.target.value.toLowerCase(); renderList(); });
   on('recordList', 'click', onListClick);
 
   /* map wiring */
-  on('btnLocate', 'click', locateOnMap);
-  on('btnCompass', 'click', onCompassTap);
   on('btnBase', 'click', toggleBase);
-  on('btnLogWork', 'click', () => showTab(logPage));
-  document.querySelectorAll('#segPick button').forEach(b =>
-    b.addEventListener('click', () => setPickMode(b.dataset.mode)));
+  on('btnLocate', 'click', dropGPSOnMap);
+  on('btnCompass', 'click', onCompassTap);
+  on('btnPickPoint', 'click', () => choosePickMode('point'));
+  on('btnPickArea', 'click', () => choosePickMode('area'));
+  on('btnPickHedge', 'click', () => choosePickMode('line'));
+  document.querySelectorAll('#chipsMap [data-kind]').forEach(b =>
+    b.addEventListener('click', () => chooseCategory(b.dataset.kind)));
   on('btnUndoVertex', 'click', undoVertex);
   on('btnClearShape', 'click', clearShape);
   on('btnPickDone', 'click', confirmPick);
   on('btnPickCancel', 'click', cancelPick);
+  on('btnEye', 'click', () => {
+    const pop = $('markerPop');
+    pop.hidden = !pop.hidden;
+    syncMarkerPop();
+  });
+  on('markerPop', 'click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.dataset.vis) {
+      markerVis[b.dataset.vis] = !markerVis[b.dataset.vis];
+      localStorage.setItem('farm-markervis', JSON.stringify(markerVis));
+      syncMarkerPop(); renderMapMarkers();
+    }
+  });
+  on('popAll', 'click', () => {
+    for (const k of KINDS) markerVis[k] = true;
+    localStorage.setItem('farm-markervis', JSON.stringify(markerVis));
+    syncMarkerPop(); renderMapMarkers();
+    toast('All marker types shown.');
+  });
+  on('popFollow', 'click', toggleFollowFilter);
 
   /* settings wiring */
   on('fTownland', 'change', onTownlandTyped);
   on('hdrChip', 'click', () => showTab('settings'));
+  on('btnSetCentre', 'click', pickCentreOnMap);
+  on('btnClearCentre', 'click', clearDefaultCentre);
+  const vwIn = $('fViewWidth'), mwIn = $('fMiniWidth');
+  if (vwIn) {
+    vwIn.value = localStorage.getItem('farm-vieww') || DEFAULT_VIEW_M;
+    vwIn.addEventListener('change', () => {
+      localStorage.setItem('farm-vieww', Math.max(20, +vwIn.value || DEFAULT_VIEW_M));
+      if (map && defaultCentre()) applyDefaultView();
+    });
+  }
+  if (mwIn) {
+    mwIn.value = localStorage.getItem('farm-miniw') || DEFAULT_MINI_M;
+    mwIn.addEventListener('change', () => {
+      localStorage.setItem('farm-miniw', Math.max(20, +mwIn.value || DEFAULT_MINI_M));
+    });
+  }
+  const pgMap = { pgInv: 'inv', pgTree: 'tree', pgFungi: 'fungi', pgList: 'list' };
+  for (const [id, page] of Object.entries(pgMap)) {
+    on(id, 'change', saveHiddenPages);
+  }
 
   /* export wiring */
   on('btnCloud', 'click', saveToCloud);
@@ -356,6 +409,9 @@ async function init() {
     b.addEventListener('click', () => showTab(b.dataset.tab)));
   on('viewModal', 'click', e => { if (e.target === $('viewModal')) closeModal(); });
 
+  loadMarkerVis();
+  loadHiddenPagesIntoBoxes();
+
   if ('serviceWorker' in navigator &&
       (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
@@ -365,6 +421,10 @@ async function init() {
   resetForm();
   updateChip();
   syncChips();
+  syncChooser();
+  syncMarkerPop();
+  applyHiddenPages();
+  updateCentreStatus();
 }
 document.addEventListener('DOMContentLoaded', () => {
   init().catch(err => {
@@ -392,6 +452,103 @@ function onTownlandTyped() {
   updateChip();
 }
 
+/* ---------- Default map view (Settings, v31) ---------- */
+function defaultCentre() {
+  try {
+    const c = JSON.parse(localStorage.getItem('farm-centre') || 'null');
+    if (c && isFinite(c.lat) && isFinite(c.lon)) return c;
+  } catch {}
+  return null;
+}
+function viewWidths() {
+  const vw = Math.max(20, +($('fViewWidth') && $('fViewWidth').value) || DEFAULT_VIEW_M);
+  const mw = Math.max(20, +($('fMiniWidth') && $('fMiniWidth').value) || DEFAULT_MINI_M);
+  return { vw, mw };
+}
+function applyDefaultView() {
+  if (!map) return;
+  const c = defaultCentre();
+  const { vw } = viewWidths();
+  if (c) map.setView([c.lat, c.lon], zoomForWidth(vw, map.getSize().x, c.lat));
+  else map.setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], MAP_DEFAULT.zoom);
+}
+function updateCentreStatus() {
+  const el = $('centreStatus');
+  if (!el) return;
+  const c = defaultCentre();
+  const { vw, mw } = viewWidths();
+  el.textContent = c
+    ? `Centred on ${c.lat.toFixed(5)}, ${c.lon.toFixed(5)} · main ${vw} m · mini @{mw} m`
+    : `Not set — app default used · main ${vw} m · mini @{mw} m`;
+}
+function pickCentreOnMap() {
+  showTab('map');
+  setCentreMode = true;
+  pendingKind = null;
+  syncChooser();
+  $('chipsMap').hidden = true;
+  pickKind = null;
+  setPickMode('point');
+  $('pickPanel').hidden = false;
+  syncPickButtons();
+  toast('Tap the map to drop the centre pin, then tap ✓.');
+}
+function clearDefaultCentre() {
+  localStorage.removeItem('farm-centre');
+  updateCentreStatus();
+  applyDefaultView();
+  toast('Centre cleared — app default will be used.');
+}
+
+/* ---------- Hidden pages (Settings, v31) ---------- */
+function loadHiddenPagesIntoBoxes() {
+  const s = localStorage.getItem('farm-hidden-pages') || '';
+  const set = new Set(s.split(',').filter(Boolean));
+  if ($('pgInv')) $('pgInv').checked = !set.has('inv');
+  if ($('pgTree')) $('pgTree').checked = !set.has('tree');
+  if ($('pgFungi')) $('pgFungi').checked = !set.has('fungi');
+  if ($('pgList')) $('pgList').checked = !set.has('list');
+}
+function saveHiddenPages() {
+  const arr = [];
+  if ($('pgInv') && !$('pgInv').checked) arr.push('inv');
+  if ($('pgTree') && !$('pgTree').checked) arr.push('tree');
+  if ($('pgFungi') && !$('pgFungi').checked) arr.push('fungi');
+  if ($('pgList') && !$('pgList').checked) arr.push('list');
+  localStorage.setItem('farm-hidden-pages', arr.join(','));
+  applyHiddenPages();
+}
+function hiddenPages() {
+  const s = localStorage.getItem('farm-hidden-pages') || '';
+  const set = new Set(s.split(',').filter(Boolean));
+  return { inv: set.has('inv'), tree: set.has('tree'), fungi: set.has('fungi'), list: set.has('list') };
+}
+function applyHiddenPages() {
+  const h = hiddenPages();
+  const tabHide = { inv: h.inv, tree: h.tree, fungi: h.fungi, list: h.list };
+  document.querySelectorAll('.tabbar button').forEach(b => {
+    if (b.dataset.tab in tabHide) b.hidden = tabHide[b.dataset.tab];
+  });
+  /* category chips + pop-out rows that belong to hidden pages */
+  const kindHide = { invasive: h.inv, native: h.tree, nonnative: h.tree,
+                     wildflower: h.tree, fungi: h.fungi, lichen: h.fungi };
+  document.querySelectorAll('#chipsMap [data-kind]').forEach(b => {
+    b.hidden = !!kindHide[b.dataset.kind];
+  });
+  document.querySelectorAll('#markerPop [data-vis]').forEach(b => {
+    b.hidden = !!kindHide[b.dataset.vis];
+  });
+  if (pendingKind && kindHide[pendingKind]) {
+    pendingKind = null; syncChooser();
+  }
+  if ((tabHide.inv && logPage === 'inv') ||
+      (tabHide.tree && logPage === 'tree') ||
+      (tabHide.fungi && logPage === 'fungi') ||
+      (tabHide.list && curTab === 'list')) {
+    showTab('map');
+  }
+}
+
 async function refresh() {
   records = await dbAll();
   for (const r of records) {
@@ -411,8 +568,10 @@ const VIEW_OF = {
   map: 'view-map', inv: 'view-log', tree: 'view-log',
   fungi: 'view-log', list: 'view-list', settings: 'view-settings'
 };
+let curTab = 'map';
 function showTab(name) {
   try {
+    curTab = name;
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     $(VIEW_OF[name] || 'view-map').classList.add('active');
     document.querySelectorAll('.tabbar button').forEach(b =>
@@ -429,8 +588,10 @@ function showTab(name) {
   if (name === 'map') {
     try {
       ensureMap();
-      const last = lastLocated();
-      if (last) map.setView([last.lat, last.lon], MAP_LAST_ZOOM);
+      if (!mapInitialised) {
+        mapInitialised = true;
+        applyDefaultView();
+      }
       setTimeout(() => map.invalidateSize(), 60);
     } catch (err) { console.error('map init:', err); }
   }
@@ -441,27 +602,43 @@ function showTab(name) {
     }, 80);
   }
 }
-function lastLocated() {
-  return records
-    .filter(r => r.lat != null && r.lon != null)
-    .sort((a, b) => (b.datetime || '').localeCompare(a.datetime || '') ||
-                    (b.createdAt || '').localeCompare(a.createdAt || ''))[0] || null;
-}
 
 /* ---------- Filters ---------- */
 function setKindFilter(k) {
   fKind = k;
-  syncChips(); renderList(); renderMapMarkers();
+  syncChips(); renderList();
 }
 function toggleFollowFilter() {
   fFollowupOnly = !fFollowupOnly;
-  syncChips(); renderList(); renderMapMarkers();
+  syncChips(); syncMarkerPop(); renderList(); renderMapMarkers();
 }
 function syncChips() {
-  document.querySelectorAll('.chips [data-kind]').forEach(b =>
+  document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
     b.classList.toggle('active', b.dataset.kind === fKind));
   $('btnFollowupFilter').classList.toggle('on', fFollowupOnly);
-  $('mapFollowChip').classList.toggle('on', fFollowupOnly);
+}
+function syncMarkerPop() {
+  document.querySelectorAll('#markerPop [data-vis]').forEach(b =>
+    b.classList.toggle('on', !!markerVis[b.dataset.vis]));
+  $('popFollow').classList.toggle('on', fFollowupOnly);
+}
+function loadMarkerVis() {
+  try {
+    const m = JSON.parse(localStorage.getItem('farm-markervis') || 'null');
+    if (m) for (const k of KINDS) markerVis[k] = !!m[k];
+  } catch {}
+}
+
+/* ---------- Category chooser (top chips, v31) ---------- */
+function chooseCategory(kind) {
+  pendingKind = (pendingKind === kind) ? null : kind;
+  syncChooser();
+  if (pendingKind) toast(`${(CAT_META[pendingKind] || { label: kind }).label} selected — now tap GPS or the map.`);
+  else toast('Category cleared.');
+}
+function syncChooser() {
+  document.querySelectorAll('#chipsMap [data-kind]').forEach(b =>
+    b.classList.toggle('active', b.dataset.kind === pendingKind));
 }
 
 /* ---------- Log pages & species panels ---------- */
@@ -469,6 +646,20 @@ function currentKind() {
   if (logPage === 'inv') return 'invasive';
   if (logPage === 'tree') return treeKind;
   return fungiSel === 'lichen' ? 'lichen' : 'fungi';
+}
+function pageForKind(kind) {
+  if (kind === 'native' || kind === 'nonnative' || kind === 'wildflower') return 'tree';
+  if (kind === 'fungi' || kind === 'lichen') return 'fungi';
+  return 'inv';
+}
+function routeKind(kind) {
+  logPage = pageForKind(kind);
+  if (logPage === 'tree') { treeKind = kind; syncTreeSeg(); }
+  if (logPage === 'fungi') {
+    fungiSel = kind === 'lichen' ? 'lichen' : 'fungi';
+    syncFungiSeg();
+  }
+  updateKindFields();
 }
 function fillPlantSelect() {
   const sel = $('fPlantSel');
@@ -511,6 +702,7 @@ function syncFungiSeg() {
 }
 function updateKindFields() {
   const kind = currentKind();
+  const isFung = (kind === 'fungi' || kind === 'lichen');
   $('panelInv').hidden = (logPage !== 'inv');
   $('panelTree').hidden = (logPage !== 'tree');
   $('panelFungi').hidden = (logPage !== 'fungi');
@@ -536,6 +728,14 @@ function updateKindFields() {
   updateHealthVisibility();
   updateSizeVisibility();
   updatePhotoHint();
+  /* v31: fungi/lichen — no Details heading, no follow-up/removed/fire-wood */
+  if ($('detailsHead')) $('detailsHead').hidden = isFung;
+  if ($('checkgrid')) $('checkgrid').hidden = isFung;
+  if (isFung) {
+    $('fFollowup').checked = false;
+    $('followDateWrap').hidden = true;
+    $('fFollowDate').value = '';
+  }
 }
 function updateMethodVisibility() { $('methodWrap').hidden = (currentKind() !== 'invasive'); }
 function updateFloweringVisibility() {
@@ -564,8 +764,9 @@ function sizeVisibleNow() {
 }
 function updateSizeVisibility() { $('sizeWrap').hidden = !sizeVisibleNow(); }
 function updateFollowDateVisibility() {
-  $('followDateWrap').hidden = !$('fFollowup').checked;
-  if (!$('fFollowup').checked) $('fFollowDate').value = '';
+  const isFung = (currentKind() === 'fungi' || currentKind() === 'lichen');
+  $('followDateWrap').hidden = isFung || !$('fFollowup').checked;
+  if (isFung || !$('fFollowup').checked) $('fFollowDate').value = '';
 }
 
 /* ---------- Size / count / density ---------- */
@@ -611,7 +812,6 @@ function clearDraftLocation() {
   drawn = null;
   if (mapFilledAmount) $('fAmount').value = '';
   mapFilledAmount = false;
-  if (map) removeFormPin();
   showLocStatus();
 }
 function showLocStatus() {
@@ -649,7 +849,7 @@ function ensureLocPreview() {
     dragging: false, touchZoom: false, doubleClickZoom: false,
     scrollWheelZoom: false, boxZoom: false, keyboard: false,
     tap: false
-  }).setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], 15);
+  });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
@@ -671,25 +871,29 @@ function updateLocPreview() {
     L.polyline(draftLine, { color: st.stroke, weight: 5, opacity: 0.85 }).addTo(locLayer);
     bounds = L.latLngBounds(draftLine.map(p => [p[0], p[1]]));
   } else if (draftLoc.lat != null) {
-    const gps = draftLoc.src === 'gps';
     const ll = L.latLng(draftLoc.lat, draftLoc.lon);
-    L.marker(ll, { icon: pinIcon(gps ? PIN_RED : PIN_BLUE), interactive: false }).addTo(locLayer);
+    L.marker(ll, { icon: pinIcon(CAT_STYLE[currentKind()].stroke), interactive: false }).addTo(locLayer);
     bounds = ll.toBounds(PREVIEW_POINT_M);
   }
-  if (bounds) locMap.fitBounds(bounds, { animate: false, padding: [10, 10] });
-  else locMap.setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], 15, { animate: false });
+  if (bounds) {
+    locMap.fitBounds(bounds, { animate: false, padding: [10, 10] });
+  } else {
+    /* v31: no location yet — show the saved default centre + mini magnification */
+    const c = defaultCentre() || { lat: MAP_DEFAULT.lat, lon: MAP_DEFAULT.lon };
+    const { mw } = viewWidths();
+    locMap.setView([c.lat, c.lon], zoomForWidth(mw, locMap.getSize().x || 180, c.lat), { animate: false });
+  }
   setTimeout(() => locMap.invalidateSize(), 30);
 }
 
-function useGPS() {
+/* ---------- GPS ---------- */
+/* Form page "Use GPS": captures a fix into the draft only */
+function gpsForForm() {
   if (!('geolocation' in navigator)) { toast('Location not supported in this browser.'); return; }
   if (!window.isSecureContext) {
     toast('GPS needs a secure (HTTPS) page — use Edit pin instead for now.');
     return;
   }
-  if (pickMode) endPickSessionUI();
-  locCentered = false;
-  removeFormPin();
   $('btnGPS').disabled = true;
   navigator.geolocation.getCurrentPosition(
     (pos) => {
@@ -699,11 +903,46 @@ function useGPS() {
       if (mapFilledAmount) $('fAmount').value = '';
       mapFilledAmount = false;
       setDraftLoc(pos.coords.latitude, pos.coords.longitude, acc, 'gps');
-      setFormPin(pos.coords.latitude, pos.coords.longitude, true, acc);
       toast('Location captured.');
     },
     (err) => {
       $('btnGPS').disabled = false;
+      toast('Could not get GPS: ' + err.message);
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+
+/* Map page GPS button: drops a marker for the selected category */
+function dropGPSOnMap() {
+  if (!window.isSecureContext) { toast('GPS needs HTTPS.'); return; }
+  if (!('geolocation' in navigator)) { toast('Location not supported.'); return; }
+  if (locBusy) return;
+  locBusy = true;
+  toast('Locating…');
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      locBusy = false;
+      const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      const acc = Math.round(pos.coords.accuracy);
+      if (setCentreMode) {
+        placePointMarker(ll, null, { acc, src: 'gps' });
+        toast(`Centre pin dropped (±${acc} m) — tap ✓ to save.`);
+        return;
+      }
+      if (pickMode === 'point') {
+        placePointMarker(ll, pickKind, { acc, src: 'gps' });
+        toast(`Marker moved to fresh fix (±${acc} m).`);
+        return;
+      }
+      if (pickMode) { toast('Switch to the point button or finish the drawing first.'); return; }
+      if (!pendingKind) { toast('First tap a category button at the top (e.g. Invasive).'); return; }
+      startPick(pendingKind, 'point', null);
+      placePointMarker(ll, pendingKind, { acc, src: 'gps' });
+      toast(`Pin dropped (±${acc} m) — tap ✓ to use, or Area/Hedge to draw.`);
+    },
+    (err) => {
+      locBusy = false;
       toast('Could not get GPS: ' + err.message);
     },
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
@@ -757,24 +996,11 @@ function resizeImage(file, maxDim, quality) {
 }
 
 /* ---------- Repeat last ---------- */
-function pageForKind(kind) {
-  if (kind === 'native' || kind === 'nonnative' || kind === 'wildflower') return 'tree';
-  if (kind === 'fungi' || kind === 'lichen') return 'fungi';
-  return 'inv';
-}
 function routeToRecord(r) {
-  const kind = r.kind || 'invasive';
-  logPage = pageForKind(kind);
-  if (logPage === 'tree') { treeKind = kind; syncTreeSeg(); }
-  if (logPage === 'fungi') {
-    fungiSel = kind === 'lichen' ? 'lichen'
-      : (r.fungi_type === 'Mushroom' ? 'mushroom' : 'fungi');
-    syncFungiSeg();
-  }
-  if (kind === 'invasive') setPlant(r.plant);
-  else if (kind === 'native') $('fSpecies').value = r.plant;
+  routeKind(r.kind || 'invasive');
+  if (r.kind === 'invasive') setPlant(r.plant);
+  else if (r.kind === 'native') $('fSpecies').value = r.plant;
   else $('fSpeciesType').value = r.plant;
-  updateKindFields();
 }
 function repeatLast() {
   const last = [...records].sort((a, b) =>
@@ -802,10 +1028,10 @@ function repeatLast() {
   $('fFirewood').checked = !!last.firewood;
   if ($('fKeepNotes').checked) $('fNotes').value = last.notes || '';
   toast('Copied from your last record — getting fresh GPS…');
-  useGPS();
+  gpsForForm();
 }
 
-/* ---------- Save (no event object needed — v26) ---------- */
+/* ---------- Save ---------- */
 async function saveRecord() {
   const kind = currentKind();
   const datetime = $('fDatetime').value;
@@ -881,6 +1107,7 @@ async function saveRecord() {
     await dbPut(rec);
     toast('Saved on this device');
     resetForm();
+    pendingKind = null;
     await refresh();
     showTab('map');
   } catch (err) {
@@ -972,7 +1199,7 @@ function renderList() {
   $('listCount').textContent = `${items.length} of ${records.length} record(s), newest first`;
   if (!items.length) {
     $('recordList').innerHTML =
-      '<p class="empty">No records match. Tap “Log work” on the map to add your first entry.</p>';
+      '<p class="empty">No records match. Choose a category on the map, then tap GPS or the map to add an entry.</p>';
     return;
   }
   $('recordList').innerHTML = items.map(r => {
@@ -1132,7 +1359,6 @@ function ensureMap() {
       attribution: 'Imagery &copy; Esri — Source: Esri, Maxar, Earthstar Geographics'
     });
   osmLayer.addTo(map);
-  $('btnBase').innerHTML = ICO.layers;
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
   map.on('dragstart', () => {
@@ -1144,22 +1370,31 @@ function ensureMap() {
   renderMapMarkers();
 }
 function toggleBase() {
+  if (!osmLayer) ensureMap();
   if (map.hasLayer(osmLayer)) {
     map.removeLayer(osmLayer);
     satLayer.addTo(map);
-    $('btnBase').innerHTML = ICO.map;
     toast('Satellite imagery (Esri). Tap again for OpenStreetMap.');
   } else {
     map.removeLayer(satLayer);
     osmLayer.addTo(map);
-    $('btnBase').innerHTML = ICO.layers;
   }
 }
 function onMapClick(e) {
-  if (!pickMode) return;
-  if (pickMode === 'point') placePointMarker(e.latlng, null);
-  else if (pickMode === 'area') addVertex(e.latlng);
-  else if (pickMode === 'line') addVertex(e.latlng);
+  if (setCentreMode) {
+    placePointMarker(e.latlng, null, null);
+    toast('Centre pin placed — tap ✓ to save it as the default, or ✕ to cancel.');
+    return;
+  }
+  if (pickMode) {
+    if (pickMode === 'point') placePointMarker(e.latlng, pickKind, null);
+    else addVertex(e.latlng);
+    return;
+  }
+  if (!pendingKind) { toast('First tap a category button at the top (e.g. Invasive).'); return; }
+  startPick(pendingKind, 'point', null);
+  placePointMarker(e.latlng, pendingKind, null);
+  toast('Pin placed — tap ✓ to use, or the Area/Hedge buttons to draw.');
 }
 function styleFor(r) {
   const s = CAT_STYLE[r.kind || 'invasive'];
@@ -1170,6 +1405,9 @@ function renderMapMarkers() {
   markerLayer.clearLayers();
   const withLoc = records.filter(r => r.lat != null && r.lon != null);
   for (const r of withLoc) {
+    const k = r.kind || 'invasive';
+    if (!markerVis[k]) continue;                    /* v31: per-type visibility */
+    if (fFollowupOnly && !r.followup) continue;     /* v31: follow-up-only toggle */
     const st = styleFor(r);
     const open = () => { if (!pickMode) viewRecord(r.id); };
     if (r.poly && r.poly.length >= 3) {
@@ -1192,86 +1430,103 @@ function renderMapMarkers() {
   }
 }
 
-function setFormPin(lat, lng, gps, acc) {
-  if (!map) return;
-  const icon = pinIcon(gps ? PIN_RED : PIN_BLUE);
-  if (!formPin) formPin = L.marker([lat, lng], { icon, interactive: false }).addTo(map);
-  else { formPin.setLatLng([lat, lng]); formPin.setIcon(icon); }
-}
-function removeFormPin() {
-  if (formPin) { map.removeLayer(formPin); formPin = null; }
-  if (formPinStash) { map.removeLayer(formPinStash); formPinStash = null; }
-}
-function stashFormPin() {
-  if (formPin) { formPinStash = formPin; formPin = null; }
-}
-
-function pickOnMap() {
+/* ---------- Pick session (v31 flow) ---------- */
+function pickOnMap() { /* "Edit pin" button on the log form */
+  setCentreMode = false;
+  pendingKind = currentKind();
+  syncChooser();
   showTab('map');
-  startPickSession();
+  pickOrigin = 'form';
+  let mode = 'point';
+  if (draftPoly && draftPoly.length >= 3) mode = 'area';
+  else if (draftLine && draftLine.length >= 2) mode = 'line';
+  startPick(pendingKind, mode, true);
 }
-function startPickSession() {
-  clearTempPick();
-  stashFormPin();
+function startPick(kind, mode, fromDraft) {
+  pickKind = kind;
+  pickMode = mode;
+  lastPickMode = mode;
+  if (pickOrigin !== 'form') pickOrigin = 'map';
   $('chipsMap').hidden = true;
-  $('pickPanel').hidden = false;
-  $('btnLogWork').hidden = true;
-  followHeading = false;
-  if (draftPoly && draftPoly.length >= 3) {
-    setPickMode('area');
-    for (const p of draftPoly) addVertex(L.latLng(p[0], p[1]));
-    map.fitBounds(L.latLngBounds(draftPoly.map(p => [p[0], p[1]])).pad(0.3));
-  } else if (draftLine && draftLine.length >= 2) {
-    setPickMode('line');
-    for (const p of draftLine) addVertex(L.latLng(p[0], p[1]));
-    map.fitBounds(L.latLngBounds(draftLine.map(p => [p[0], p[1]])).pad(0.3));
-  } else {
-    setPickMode(lastPickMode || 'point');
-    if ((lastPickMode || 'point') === 'point' && draftLoc.lat != null) {
-      placePointMarker(L.latLng(draftLoc.lat, draftLoc.lon),
-        draftLoc.src === 'gps' ? draftLoc.acc : null);
+  setPickMode(mode);
+  if (fromDraft) {
+    if (draftPoly && draftPoly.length >= 3) {
+      for (const p of draftPoly) addVertex(L.latLng(p[0], p[1]));
+      map.fitBounds(L.latLngBounds(draftPoly.map(p => [p[0], p[1]])).pad(0.3));
+      showPickBar();
+    } else if (draftLine && draftLine.length >= 2) {
+      for (const p of draftLine) addVertex(L.latLng(p[0], p[1]));
+      map.fitBounds(L.latLngBounds(draftLine.map(p => [p[0], p[1]])).pad(0.3));
+      showPickBar();
+    } else if (draftLoc.lat != null) {
+      placePointMarker(L.latLng(draftLoc.lat, draftLoc.lon), kind,
+        { acc: draftLoc.acc, src: draftLoc.src });
       map.setView([draftLoc.lat, draftLoc.lon], Math.max(map.getZoom(), 16));
     }
   }
   setTimeout(() => map.invalidateSize(), 60);
 }
+function choosePickMode(mode) {
+  if (setCentreMode) { toast('Pick-centre mode: place one pin, then tap ✓.'); return; }
+  if (pickMode === mode) return;
+  if (pickMode) {
+    setPickMode(mode);       /* switch between point/area/hedge within a session */
+    return;
+  }
+  if (!pendingKind) { toast('First tap a category button at the top (e.g. Invasive).'); return; }
+  pickOrigin = 'map';
+  startPick(pendingKind, mode, false);
+  toast(pickMode === 'point'
+    ? 'Tap the map or GPS to place the pin.'
+    : `Tap the map for each ${mode === 'area' ? 'corner' : 'bend'}.`);
+}
 function setPickMode(m) {
   pickMode = m;
   lastPickMode = m;
-  document.querySelectorAll('#segPick button').forEach(x =>
-    x.classList.toggle('active', x.dataset.mode === m));
   const isPoint = (m === 'point');
   $('btnUndoVertex').hidden = isPoint;
   $('btnClearShape').hidden = isPoint;
   $('areaReadout').hidden = isPoint;
   clearTempPick();
+  syncPickButtons();
 }
-function placePointMarker(latlng, gpsAcc = null) {
-  const gps = gpsAcc != null;
+function syncPickButtons() {
+  const states = { point: 'btnPickPoint', area: 'btnPickArea', line: 'btnPickHedge' };
+  for (const [m, id] of Object.entries(states)) {
+    const el = $(id);
+    if (el) el.classList.toggle('on', pickMode === m);
+  }
+}
+function showPickBar() { $('pickPanel').hidden = false; }
+function placePointMarker(latlng, kind, fix) {
+  const acc = fix && fix.acc != null ? fix.acc : null;
+  const src = fix && fix.src ? fix.src : 'map';
+  const icon = pinIcon(kind ? (CAT_STYLE[kind] || CAT_STYLE.invasive).stroke : PIN_BLUE);
+  const recolour = (m) => m.setIcon(icon);
   if (!pickMarker) {
-    pickMarker = L.marker(latlng, { draggable: true, icon: pinIcon(gps ? PIN_RED : PIN_BLUE) }).addTo(map);
+    pickMarker = L.marker(latlng, { draggable: true, icon }).addTo(map);
     pickMarker.on('dragend', () => {
-      pinGps = { flag: false, acc: null };
-      pickMarker.setIcon(pinIcon(PIN_BLUE));
+      pickMarker._src = 'map'; pickMarker._acc = null;
+      if (pickKind && !setCentreMode) recolour(pickMarker);
     });
   } else {
     pickMarker.setLatLng(latlng);
-    pickMarker.setIcon(pinIcon(gps ? PIN_RED : PIN_BLUE));
+    recolour(pickMarker);
   }
-  pinGps = { flag: gps, acc: gps ? gpsAcc : null };
-  pickMarker.bindPopup(gps
-    ? 'Fresh GPS fix — drag to adjust, then tap “Use this location”.'
-    : 'Drag to adjust, then tap “Use this location”.').openPopup();
+  pickMarker._src = src;
+  pickMarker._acc = acc;
+  showPickBar();
 }
 function addVertex(latlng) {
   const m = L.marker(latlng, {
     draggable: true,
     icon: L.divIcon({ className: '', html: '<div class="vtx"></div>',
-                      iconSize: [18, 18], iconAnchor: [9, 9] })
+                      iconSize: [22, 22], iconAnchor: [11, 11] })
   }).addTo(map);
   m.on('drag dragend', updatePickPoly);
   vertexMarkers.push(m);
   updatePickPoly();
+  showPickBar();
 }
 function updatePickPoly() {
   const coords = vertexMarkers.map(m => m.getLatLng());
@@ -1315,14 +1570,26 @@ function clearTempPick() {
 }
 function endPickSessionUI() {
   pickMode = null;
-  locCentered = false;
+  setCentreMode = false;
   $('pickPanel').hidden = true;
-  $('chipsMap').hidden = false;
-  $('btnLogWork').hidden = false;
-  if (headingOn) followHeading = true;
+  if (!setCentreMode) $('chipsMap').hidden = false;
   clearTempPick();
+  syncPickButtons();
 }
 function confirmPick() {
+  if (setCentreMode) {
+    if (!pickMarker) { toast('Tap the map to place the centre pin first.'); return; }
+    const p = pickMarker.getLatLng();
+    localStorage.setItem('farm-centre', JSON.stringify({ lat: p.lat, lon: p.lng }));
+    endPickSessionUI();
+    $('chipsMap').hidden = false;
+    applyDefaultView();
+    updateCentreStatus();
+    toast('Default centre saved — returning to Settings.');
+    showTab('settings');
+    return;
+  }
+  const kind = pickKind || currentKind();
   if (pickMode === 'area') {
     const coords = vertexMarkers.map(m => m.getLatLng());
     if (coords.length < 3) { toast('Tap at least 3 corners to make an area.'); return; }
@@ -1335,9 +1602,8 @@ function confirmPick() {
     $('fAmount').value = m2 < 10000 ? Math.round(m2) : +(m2 / 10000).toFixed(2);
     $('fUnit').value = m2 < 10000 ? 'm²' : 'ha';
     expandMeasure();
-    removeFormPin();
     showLocStatus();
-    toast(`Area set: ${fmtArea(m2)} — now add count & density.`);
+    toast(`Area set: ${fmtArea(m2)}`);
   } else if (pickMode === 'line') {
     const coords = vertexMarkers.map(m => m.getLatLng());
     if (coords.length < 2) { toast('Tap at least 2 points for a hedge line.'); return; }
@@ -1350,81 +1616,32 @@ function confirmPick() {
     $('fAmount').value = Math.round(len);
     $('fUnit').value = 'm of hedge';
     expandMeasure();
-    removeFormPin();
     showLocStatus();
-    toast(`Hedge length set: ${fmtLen(len)} — now add count & density.`);
+    toast(`Hedge length set: ${fmtLen(len)}`);
   } else {
-    if (!pickMarker) { toast('Tap the map first.'); return; }
+    if (!pickMarker) { toast('Tap the map or GPS first.'); return; }
     const p = pickMarker.getLatLng();
     draftPoly = null;
     draftLine = null;
     drawn = null;
     if (mapFilledAmount) $('fAmount').value = '';
     mapFilledAmount = false;
-    if (pinGps.flag) {
-      setDraftLoc(p.lat, p.lng, pinGps.acc, 'gps');
-      toast(`Location set from GPS (±${pinGps.acc} m).`);
-    } else {
-      setDraftLoc(p.lat, p.lng, null, 'map');
-      toast('Location set (picked on map).');
-    }
-    removeFormPin();
-    setFormPin(p.lat, p.lng, pinGps.flag, pinGps.acc);
+    setDraftLoc(p.lat, p.lng, pickMarker._acc ?? null, pickMarker._src || 'map');
   }
   endPickSessionUI();
+  pendingKind = null;
+  syncChooser();
+  pickOrigin = 'map';
+  routeKind(kind);
   showTab(logPage);
 }
 function cancelPick() {
-  endPickSessionUI();
-  if (formPinStash) {
-    formPin = formPinStash;
-    map.addLayer(formPin);
-    formPinStash = null;
-  }
-  showTab(logPage);
-}
-function locateOnMap() {
-  if (!window.isSecureContext) { toast('GPS needs HTTPS — see the testing notes.'); return; }
-  if (!('geolocation' in navigator)) { toast('Location not supported.'); return; }
-  if (locBusy) return;
-  locBusy = true;
-  toast('Locating…');
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      locBusy = false;
-      const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
-      const acc = Math.round(pos.coords.accuracy);
-      if (pickMode && pickMode !== 'point') {
-        map.setView(ll, 17);
-        toast('Finish the current drawing first — GPS pin not dropped.');
-        return;
-      }
-      if (!locCentered && !pickMode) {
-        locCentered = true;
-        map.setView(ll, 17);
-        toast(`Centred on your location (±${acc} m) — tap again to drop a GPS pin.`);
-        return;
-      }
-      if (!pickMode) {
-        startPickSession();
-        placePointMarker(ll, acc);
-        map.setView(ll, Math.max(map.getZoom(), 16));
-        toast(`GPS pin dropped (±${acc} m) — drag to adjust, then tap “Use this location”.`);
-      } else {
-        placePointMarker(ll, acc);
-        map.setView(ll, Math.max(map.getZoom(), 16));
-        toast(`GPS pin moved to fresh fix (±${acc} m).`);
-      }
-    },
-    (err) => {
-      locBusy = false;
-      toast('Could not get GPS: ' + err.message);
-    },
-    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-  );
+  const wasForm = (pickOrigin === 'form');
+  endPickSessionUI();   /* ✕ keeps the highlighted category so you can start again */
+  if (wasForm) showTab(logPage);
 }
 
-/* ---------- Compass puck (blue dot + heading cone, v30) ---------- */
+/* ---------- Compass puck (blue dot + heading cone, v30/31) ---------- */
 let coneDeg = 0;
 function puckIcon() {
   return L.divIcon({
@@ -1458,20 +1675,12 @@ function onOrientation(e) {
   coneDeg = shortestTurn(headingVal);
   rotateCone();
 }
-function setPuck(ll, acc) {
+function setPuck(ll) {
   if (!map) return;
   if (!puckMarker) {
     puckMarker = L.marker(ll, { icon: puckIcon(), interactive: false, zIndexOffset: 500 })
       .addTo(map);
   } else puckMarker.setLatLng(ll);
-  if (acc != null) {
-    if (!puckAccCircle) {
-      puckAccCircle = L.circle(ll, {
-        radius: acc, color: '#1e88e5', weight: 1,
-        fillColor: '#1e88e5', fillOpacity: 0.10, interactive: false
-      }).addTo(map);
-    } else { puckAccCircle.setLatLng(ll); puckAccCircle.setRadius(acc); }
-  }
   if (followHeading && !pickMode) map.panTo(ll, { animate: true, duration: 0.5 });
 }
 async function onCompassTap() {
@@ -1497,19 +1706,17 @@ async function onCompassTap() {
   $('btnCompass').classList.add('on');
   window.addEventListener('deviceorientation', onOrientation, true);
   geoWatchId = navigator.geolocation.watchPosition(
-    (pos) => setPuck(L.latLng(pos.coords.latitude, pos.coords.longitude),
-                     Math.round(pos.coords.accuracy)),
+    (pos) => setPuck(L.latLng(pos.coords.latitude, pos.coords.longitude)),
     () => {},
     { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
   );
-  toast('Blue dot on — cone appears when the compass is available.');
+  toast('Blue dot on — the cone shows where the phone points.');
 }
 function stopHeadingTracking() {
   headingOn = false; followHeading = false;
   window.removeEventListener('deviceorientation', onOrientation, true);
   if (geoWatchId != null) { navigator.geolocation.clearWatch(geoWatchId); geoWatchId = null; }
   if (puckMarker && map) { map.removeLayer(puckMarker); puckMarker = null; }
-  if (puckAccCircle && map) { map.removeLayer(puckAccCircle); puckAccCircle = null; }
   $('btnCompass').classList.remove('on');
 }
 
@@ -1614,6 +1821,7 @@ function exportCSV() {
     r.notes, r.createdAt, r.updatedAt
   ].map(csvCell).join(','));
   download(`rewilder-${fileStamp()}.csv`,
+    '\uFEFF' + [head.map(csvCell).join(','), ...rows].join('\\r\\n') === null ? '' :
     '\uFEFF' + [head.map(csvCell).join(','), ...rows].join('\r\n'), 'text/csv');
   toast('CSV exported.');
 }
