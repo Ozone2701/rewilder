@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v33'; // shown in Settings — set by this file
+const APP_VERSION = 'v34'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -637,8 +637,20 @@ function chooseCategory(kind) {
   else toast('Category cleared.');
 }
 function syncChooser() {
-  document.querySelectorAll('#chipsMap [data-kind]').forEach(b =>
-    b.classList.toggle('active', b.dataset.kind === pendingKind));
+  document.querySelectorAll('#chipsMap [data-kind]').forEach(b => {
+    const on = (b.dataset.kind === pendingKind);
+    b.classList.toggle('active', on);
+    if (on) {
+      const st = CAT_STYLE[b.dataset.kind] || CAT_STYLE.invasive;
+      b.style.background = st.fill;   // same pastel as the marker dot
+      b.style.borderColor = st.stroke;
+      b.style.color = '#1c2416';
+    } else {
+      b.style.background = '';
+      b.style.borderColor = '';
+      b.style.color = '';
+    }
+  });
 }
 
 /* ---------- Log pages & species panels ---------- */
@@ -1347,7 +1359,9 @@ async function deleteRecord(id) {
 /* ---------- Map ---------- */
 function ensureMap() {
   if (map) return;
-  map = L.map('map').setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], MAP_DEFAULT.zoom);
+  map = L.map('map', { zoomControl: false })
+    .setView([MAP_DEFAULT.lat, MAP_DEFAULT.lon], MAP_DEFAULT.zoom);
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map);
   osmLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
