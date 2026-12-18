@@ -452,3 +452,13 @@ table.detail td { padding: 7px 0; }
 .idcard.sel { border-color: var(--line); background: var(--field); }
 
 .badge.mushroom { background: #f8c9a0; color: #8a3d12; }
+/* v45: compact, centred Save/Cancel bar */
+#saveFab {
+  left: 0; right: 0;
+  justify-content: center;
+}
+#saveFab .btn,
+#saveFab .btn.primary {
+  width: auto; flex: 0 0 auto; min-width: 132px;
+  padding-left: 22px; padding-right: 22px;
+}
