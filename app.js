@@ -1,14 +1,14 @@
 /* =====================================================================
-   Rewilder — app.js (v48)
+   Rewilder — app.js (v49)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v43: Mushroom own kind/colour; Lichen own page (growth form+colour);
-   Save+Cancel always on log pages; GBIF web-fill; common name first;
-   mini-map respects width setting.
+   v49: dropdowns on common names with two-way common<->Latin fill;
+   GBIF exact-common-name matching; no more "species/undefined" links;
+   Save allowed with common name only.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v48'; // shown in Settings — set by this file
+const APP_VERSION = 'v49'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -18,10 +18,6 @@ const DEFAULT_PLANT = 'Rhododendron ponticum';
 const DEFAULT_VIEW_M = 400;
 const DEFAULT_MINI_M = 200;
 
-const COMMON_PLANTS = [
-  'Rhododendron ponticum', 'Himalayan cotoneaster', 'Cherry laurel',
-  'Lesser knotweed', 'Japanese knotweed'
-];
 const PLANT_OTHER = '__other__';
 const PLANT_SUGGESTIONS = [
   'Giant knotweed', 'Bohemian knotweed', 'Giant hogweed',
@@ -31,6 +27,59 @@ const PLANT_SUGGESTIONS = [
   'Winter heliotrope', "Old man's beard", 'Butterfly-bush', 'Sea buckthorn',
   'Sycamore', 'Cotoneaster (other)'
 ];
+
+/* ---------- Common name <-> Latin name (v49) ---------- */
+const INVASIVE_COMMONS = [
+  'Rhododendron', 'Cherry laurel', 'Himalayan cotoneaster',
+  'Lesser knotweed', 'Japanese knotweed'
+];
+const NATIVE_COMMONS = [
+  'Alder', 'Alder buckthorn', 'Ash', 'Aspen', 'Bird cherry', 'Blackthorn',
+  'Crab apple', 'Downy birch', 'Elder', 'Goat willow', 'Grey willow',
+  'Hawthorn', 'Hazel', 'Holly', 'Juniper', 'Pedunculate oak',
+  'Purging buckthorn', 'Rowan', "Scot's pine", 'Sessile oak',
+  'Silver birch', 'Spindle', 'Strawberry tree', 'Wych elm', 'Whitebeam',
+  'Wild cherry', 'Yew'
+];
+const COMMON_TO_LATIN = {
+  'Rhododendron': 'Rhododendron ponticum',
+  'Cherry laurel': 'Prunus laurocerasus',
+  'Himalayan cotoneaster': 'Cotoneaster simonsii',
+  'Lesser knotweed': 'Persicaria campanulata',
+  'Japanese knotweed': 'Reynoutria japonica',
+  'Alder': 'Alnus glutinosa',
+  'Alder buckthorn': 'Frangula alnus',
+  'Ash': 'Fraxinus excelsior',
+  'Aspen': 'Populus tremula',
+  'Bird cherry': 'Prunus padus',
+  'Blackthorn': 'Prunus spinosa',
+  'Crab apple': 'Malus sylvestris',
+  'Downy birch': 'Betula pubescens',
+  'Elder': 'Sambucus nigra',
+  'Goat willow': 'Salix caprea',
+  'Grey willow': 'Salix cinerea',
+  'Hawthorn': 'Crataegus monogyna',
+  'Hazel': 'Corylus avellana',
+  'Holly': 'Ilex aquifolium',
+  'Juniper': 'Juniperus communis',
+  'Pedunculate oak': 'Quercus robur',
+  'Purging buckthorn': 'Rhamnus cathartica',
+  'Rowan': 'Sorbus aucuparia',
+  "Scot's pine": 'Pinus sylvestris',
+  'Sessile oak': 'Quercus petraea',
+  'Silver birch': 'Betula pendula',
+  'Spindle': 'Euonymus europaeus',
+  'Strawberry tree': 'Arbutus unedo',
+  'Wych elm': 'Ulmus glabra',
+  'Whitebeam': 'Sorbus aria',
+  'Wild cherry': 'Prunus avium',
+  'Yew': 'Taxus baccata'
+};
+const LATIN_TO_COMMON = {};
+for (const [c, l] of Object.entries(COMMON_TO_LATIN)) LATIN_TO_COMMON[l] = c;
+const normKey = (s) => String(s || '').trim().toLowerCase();
+const COMMON_TO_LATIN_BY_KEY = {};
+for (const [c, l] of Object.entries(COMMON_TO_LATIN)) COMMON_TO_LATIN_BY_KEY[normKey(c)] = l;
 
 const METHODS = [
   'Stem injection (Saw)', 'Stem injection (drill)',
@@ -43,14 +92,6 @@ const HEALTH_RENAME = {
   'All leaves are dark and glossy': 'All leaves look healthy'
 };
 
-const NATIVE_TREES = [
-  'Alder', 'Alder buckthorn', 'Ash', 'Aspen', 'Bird cherry', 'Blackthorn',
-  'Crab apple', 'Downy birch', 'Elder', 'Goat willow', 'Grey willow',
-  'Hawthorn', 'Hazel', 'Holly', 'Juniper', 'Pedunculate oak',
-  'Purging buckthorn', 'Rowan', "Scot's pine", 'Sessile oak',
-  'Silver birch', 'Spindle', 'Strawberry tree', 'Wych elm', 'Whitebeam',
-  'Wild cherry', 'Yew'
-];
 const NONNATIVE_TREES = [
   'Horse chestnut', 'Turkey oak', 'Lawson cypress', 'Leyland cypress',
   'Sitka spruce', 'Lodgepole pine', 'Douglas fir', 'Norway spruce',
@@ -322,9 +363,16 @@ async function init() {
   on('btnCancelEdit', 'click', () => { resetForm(); showTab('map'); });
   on('fPlantSel', 'change', () => {
     syncPlantOtherVisibility();
+    const v = $('fPlantSel').value;
+    if (v && v !== PLANT_OTHER) $('fCommon').value = v;   /* pick common -> fills box */
     updateSizeVisibility();
   });
-  on('fPlantOther', 'input', updateSizeVisibility);
+  on('fPlantOther', 'input', () => {
+    updateSizeVisibility();
+    const latin = $('fPlantOther').value.trim();
+    const common = LATIN_TO_COMMON[latin];
+    if (common && !$('fCommon').value.trim()) $('fCommon').value = common;
+  });
   document.querySelectorAll('#segTree button').forEach(b =>
     b.addEventListener('click', () => {
       treeKind = b.dataset.tk;
@@ -335,6 +383,12 @@ async function init() {
       fungiSel = b.dataset.ft;
       syncFungiSeg(); updateKindFields();
     }));
+  on('fSpecies', 'change', () => {
+    const common = $('fSpecies').value;
+    if (common) $('fCommon').value = common;             /* pick common -> fills box */
+  });
+  on('fCommon', 'input', onCommonInput);                 /* type common -> fills species */
+  on('fSpeciesType', 'input', onLatinTyped);             /* type Latin -> fills common */
   on('fFollowup', 'change', updateFollowDateVisibility);
   on('locStatus', 'click', e => {
     if (e.target && e.target.closest('.locclear')) clearDraftLocation();
@@ -601,7 +655,7 @@ function applyHiddenPages() {
 
 async function refresh() {
   records = await dbAll();
-  /* v43 migration: old mushroom records get their own kind */
+  /* migration: old mushroom records get their own kind */
   for (const r of records) {
     let changed = false;
     const fixed = HEALTH_RENAME[r.health];
@@ -731,18 +785,18 @@ function routeKind(kind) {
   }
   updateKindFields();
 }
-function fillSpecies() {
-  const sel = $('fSpecies');
-  sel.innerHTML = '';
-  sel.append(new Option('— choose species —', ''));
-  for (const s of NATIVE_TREES) sel.append(new Option(s, s));
-}
 function fillPlantSelect() {
   const sel = $('fPlantSel');
   sel.innerHTML = '';
   sel.append(new Option('— choose plant —', ''));
-  for (const p of COMMON_PLANTS) sel.append(new Option(p, p));
+  for (const c of INVASIVE_COMMONS) sel.append(new Option(c, c));
   sel.append(new Option('Other', PLANT_OTHER));
+}
+function fillSpecies() {
+  const sel = $('fSpecies');
+  sel.innerHTML = '';
+  sel.append(new Option('— choose species —', ''));
+  for (const c of NATIVE_COMMONS) sel.append(new Option(c, c));
 }
 function syncPlantOtherVisibility() {
   $('plantOtherWrap').hidden = ($('fPlantSel').value !== PLANT_OTHER);
@@ -752,23 +806,62 @@ function currentPlant() {
     ? $('fPlantOther').value.trim()
     : $('fPlantSel').value;
 }
-function setPlant(name) {
-  if (COMMON_PLANTS.includes(name)) {
-    $('fPlantSel').value = name;
+function setPlant(latin) {
+  /* accepts a Latin name (or anything) — maps to the common dropdown when known */
+  const common = LATIN_TO_COMMON[latin];
+  if (common) {
+    $('fPlantSel').value = common;
     $('fPlantOther').value = '';
     $('plantOtherWrap').hidden = true;
+    if (!$('fCommon').value.trim()) $('fCommon').value = common;
   } else {
     $('fPlantSel').value = PLANT_OTHER;
-    $('fPlantOther').value = name || '';
+    $('fPlantOther').value = latin || '';
     $('plantOtherWrap').hidden = false;
   }
   updateSizeVisibility();
 }
 function setSpeciesValue(name) {
+  /* native dropdown holds common names; maps Latin -> common when known */
   const sel = $('fSpecies');
-  let opt = [...sel.options].find(o => o.value === name);
-  if (!opt) { opt = new Option(name, name); sel.append(opt); }
-  sel.value = name;
+  const common = LATIN_TO_COMMON[name];
+  const target = common || name;
+  let opt = [...sel.options].find(o => o.value === target);
+  if (!opt) { opt = new Option(target, target); sel.append(opt); }
+  sel.value = target;
+  if (common && !$('fCommon').value.trim()) $('fCommon').value = common;
+}
+/* two-way fill (v49) */
+function onCommonInput() {
+  const key = normKey($('fCommon').value);
+  if (!key) return;
+  const latin = COMMON_TO_LATIN_BY_KEY[key];
+  if (!latin) return;
+  const common = LATIN_TO_COMMON[latin];
+  const kind = currentKind();
+  if (kind === 'invasive') {
+    const sel = $('fPlantSel');
+    if ([...sel.options].some(o => o.value === common)) {
+      sel.value = common;
+      $('fPlantOther').value = '';
+      $('plantOtherWrap').hidden = true;
+    } else {
+      sel.value = PLANT_OTHER;
+      $('fPlantOther').value = latin;
+      $('plantOtherWrap').hidden = false;
+    }
+    updateSizeVisibility();
+  } else if (kind === 'native') {
+    const sel = $('fSpecies');
+    if ([...sel.options].some(o => o.value === common)) sel.value = common;
+  } else {
+    $('fSpeciesType').value = latin;
+  }
+}
+function onLatinTyped() {
+  const latin = $('fSpeciesType').value.trim();
+  const common = LATIN_TO_COMMON[latin];
+  if (common && !$('fCommon').value.trim()) $('fCommon').value = common;
 }
 function syncTreeSeg() {
   document.querySelectorAll('#segTree button').forEach(x =>
@@ -955,7 +1048,6 @@ function updateLocPreview() {
   } else if (draftLoc.lat != null) {
     const ll = L.latLng(draftLoc.lat, draftLoc.lon);
     L.marker(ll, { icon: pinIcon(CAT_STYLE[currentKind()].stroke), interactive: false }).addTo(locLayer);
-    /* v43: respect the mini-map width setting when showing a pin */
     const { mw } = viewWidths();
     bounds = ll.toBounds(mw);
   }
@@ -1075,7 +1167,7 @@ function resizeImage(file, maxDim, quality) {
   });
 }
 
-/* ---------- GBIF web-fill ---------- */
+/* ---------- GBIF web-fill (v49: exact common-name match first) ---------- */
 const GBIF_BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 async function webFill() {
   const kind = currentKind();
@@ -1086,7 +1178,7 @@ async function webFill() {
   const commonIn = $('fCommon').value.trim();
   const queries = [];
   if (species) queries.push(species);
-  if (commonIn && commonIn.toLowerCase() !== species.toLowerCase()) queries.push(commonIn);
+  if (commonIn && normKey(commonIn) !== normKey(species)) queries.push(commonIn);
   if (!queries.length) { toast('Type a common or species name first, then tap Fill.'); return; }
   const btn = $('btnWebFill');
   const oldLabel = btn.textContent;
@@ -1104,21 +1196,23 @@ async function webFill() {
               family: t.family || '' };
         break;
       }
-      /* 2: backbone search — match against common (vernacular) names */
+      /* 2: backbone search, matched against common (vernacular) names */
       const s = await fetch('https://api.gbif.org/v1/species/search?q=' +
-        encodeURIComponent(q) + '&datasetKey=' + GBIF_BACKBONE + '&limit=300')
+        encodeURIComponent(q) + '&datasetKey=' + GBIF_BACKBONE + '&limit=500')
         .then(r => r.json());
-      const res = s.results || [];
-      const nq = q.toLowerCase();
+      const nq = normKey(q);
       const vn = (x) => (x.vernacularNames || [])
-        .map(v => String(v.vernacularName || '').toLowerCase());
-      const plant = (x) => x.kingdom === 'Plantae';
+        .map(v => normKey(v.vernacularName));
+      const plants = (s.results || []).filter(x => x.kingdom === 'Plantae');
       const hit =
-        res.find(x => plant(x) && vn(x).includes(nq)) ||
-        res.find(x => vn(x).includes(nq)) ||
-        res.find(x => plant(x) && (x.canonicalName || '').toLowerCase() === nq) ||
-        res.find(x => plant(x) && vn(x).some(v => v.split(/[\s-]+/).includes(nq))) ||
-        res.find(x => plant(x) && (x.canonicalName || '').toLowerCase().includes(nq));
+        plants.find(x => x.rank === 'SPECIES' && vn(x).includes(nq)) ||
+        plants.find(x => x.rank !== 'GENUS' && vn(x).includes(nq)) ||
+        plants.find(x => x.rank === 'SPECIES' && normKey(x.canonicalName) === nq) ||
+        plants.find(x => x.rank !== 'GENUS' &&
+          vn(x).some(v => v.split(/[\s-]+/).includes(nq))) ||
+        plants.find(x => x.rank === 'SPECIES' &&
+          normKey(x.canonicalName || '').includes(nq)) ||
+        (s.results || []).find(x => vn(x).includes(nq));
       if (hit) {
         m = { usageKey: hit.usageKey,
               canonicalName: hit.canonicalName || hit.scientificName,
@@ -1150,6 +1244,7 @@ async function webFill() {
     else if (kind === 'native') setSpeciesValue(latin);
     else $('fSpeciesType').value = latin;
     if (!$('fCommon').value.trim() && common) $('fCommon').value = common;
+    /* v49: only write the link when a real GBIF key exists */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       const notes = $('fNotes').value;
@@ -1301,12 +1396,13 @@ function listMatch(name, lists) {
 function detectCategory(r) {
   const sp = r.species || {};
   const names = [sp.scientificNameWithoutAuthor || '', ...(sp.commonNames || [])];
-  if (names.some(n => listMatch(n, [COMMON_PLANTS, PLANT_SUGGESTIONS]))) return 'invasive';
-  if (names.some(n => listMatch(n, [NATIVE_TREES]))) return 'native';
+  if (names.some(n => listMatch(n, [COMMON_PLANTS_LIST(), PLANT_SUGGESTIONS]))) return 'invasive';
+  if (names.some(n => listMatch(n, [NATIVE_COMMONS]))) return 'native';
   if (names.some(n => listMatch(n, [NONNATIVE_TREES]))) return 'nonnative';
   if (names.some(n => listMatch(n, [WILDFLOWERS]))) return 'wildflower';
   return null;
 }
+function COMMON_PLANTS_LIST() { return INVASIVE_COMMONS; }
 function idLinks(r) {
   const links = [];
   if (r.gbif && r.gbif.id) links.push('https://www.gbif.org/species/' + r.gbif.id);
@@ -1500,12 +1596,22 @@ function repeatLast() {
 async function saveRecord() {
   const kind = currentKind();
   const datetime = $('fDatetime').value;
-    let plant;
-  if (kind === 'invasive') plant = currentPlant();
-  else if (kind === 'native') plant = $('fSpecies').value;
-  else plant = $('fSpeciesType').value.trim();
+  /* v49: species is stored as the Latin name where the lookup table knows it;
+     common name typed alone is also allowed */
+  let plant;
+  if (kind === 'invasive') {
+    const sel = $('fPlantSel').value;
+    plant = (sel && sel !== PLANT_OTHER)
+      ? (COMMON_TO_LATIN[sel] || sel)
+      : $('fPlantOther').value.trim();
+  } else if (kind === 'native') {
+    const sel = $('fSpecies').value;
+    plant = COMMON_TO_LATIN[sel] || sel;
+  } else {
+    plant = $('fSpeciesType').value.trim();
+  }
   const commonForSave = $('fCommon').value.trim();
-  if (!plant && commonForSave) plant = commonForSave;   /* common name alone is OK */
+  if (!plant && commonForSave) plant = commonForSave;
   if (!plant) {
     toast('Please enter a common or species name.');
     return;
@@ -1565,7 +1671,7 @@ async function saveRecord() {
     lichen_colour: kind === 'lichen' ? $('fLichenColour').value : '',
     latin: (idSrc && idSrc.latin) || '',
     latin_author: (idSrc && idSrc.latin_author) || '',
-    common: ($('fCommon').value.trim() || (idSrc && idSrc.common) || ''),
+    common: (commonForSave || (idSrc && idSrc.common) || ''),
     family: (idSrc && idSrc.family) || '',
     id_organ: (idSrc && idSrc.organ) || '',
     id_score: (idSrc && idSrc.score != null) ? idSrc.score : null,
@@ -1613,6 +1719,8 @@ function resetForm() {
   $('fPlantSel').value = '';
   $('fPlantOther').value = '';
   $('plantOtherWrap').hidden = true;
+  $('fSpecies').value = '';
+  $('fSpeciesType').value = '';
   $('fFollowDate').value = '';
   updateFollowDateVisibility();
   renderThumbs();
