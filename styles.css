@@ -6,8 +6,8 @@
   --sage: #eaecdc;
   --ink: #21301f; --sub: #6f7a68; --line: #e0dac8;
   --header: #f4f1e8; --header-ink: #21301f;
-  --glass: rgba(253,252,246,.62); --glass-line: rgba(255,255,255,.5);
-  --glass-hi: rgba(255,255,255,.35);
+  --glass: rgba(253,252,246,.80); --glass-line: rgba(90,86,70,.28);
+  --glass-hi: rgba(255,255,255,.55);
   --radius: 14px;
   --serif: "New York", Georgia, "Times New Roman", serif;
 }
@@ -18,8 +18,8 @@ html[data-theme="dark"] {
   --sage: #232b1d;
   --ink: #ece7dd; --sub: #a29c8e; --line: #3a4232;
   --header: #14170f; --header-ink: #ece7dd;
-  --glass: rgba(24,29,18,.60); --glass-line: rgba(255,255,255,.16);
-  --glass-hi: rgba(255,255,255,.14);
+  --glass: rgba(24,29,18,.78); --glass-line: rgba(255,255,255,.22);
+  --glass-hi: rgba(255,255,255,.12);
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -251,33 +251,37 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 .badge.noloc { background: #ffebee; color: #b71c1c; }
 .empty { text-align: center; color: var(--sub); padding: 30px 10px; }
 
-/* ---------- Map overlays (liquid glass, v31) ---------- */
-.glass {
-  background: var(--glass);
-  -webkit-backdrop-filter: saturate(180%) blur(16px);
-  backdrop-filter: saturate(180%) blur(16px);
-  border: 1px solid var(--glass-line);
-}
+/* ---------- Map overlays (v33: readable glass, no container boxes) ---------- */
 #mapOver {
   position: absolute; top: 8px; left: 8px; right: 8px; z-index: 1000;
   pointer-events: none;
 }
 #mapOver > * { pointer-events: auto; }
-#chipsMap {
-  border-radius: 14px; padding: 6px; width: fit-content; max-width: 100%;
-  background: var(--glass);
-  -webkit-backdrop-filter: saturate(180%) blur(16px);
-  backdrop-filter: saturate(180%) blur(16px);
-  border: 1px solid var(--glass-line);
-  box-shadow: 0 1px 4px rgba(0,0,0,.25);
-}
+/* top chooser: individual pills only — no box around the row */
 #chipsMap .mchip {
-  background: var(--glass-hi);
-  border-color: var(--glass-line);
-  color: var(--ink);
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  border-color: var(--glass-line); color: var(--ink);
+  box-shadow: 0 1px 6px rgba(0,0,0,.30);
 }
 #chipsMap .mchip.active {
   background: var(--green); color: #fff; border-color: var(--green-dark);
+}
+#mapBtns {
+  position: absolute; top: calc(64px + env(safe-area-inset-top)); right: 12px;
+  z-index: 1000; display: flex; flex-direction: column; gap: 8px;
+}
+.btnsep { height: 2px; width: 26px; margin: 2px auto; background: var(--glass-line); border-radius: 2px; }
+.mbtn {
+  min-height: 44px; min-width: 52px; padding: 8px;
+  border: 1px solid var(--glass-line); border-radius: 12px;
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 1px 6px rgba(0,0,0,.35);
 }
 .mbtn.on { background: var(--green); border-color: var(--green-dark); color: #fff; }
 #btnEye {
@@ -287,13 +291,17 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 #markerPop {
   position: absolute; right: 12px;
   bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 1002;
-  min-width: 200px; border-radius: 14px; padding: 8px;
+  min-width: 200px; padding: 0;
   display: flex; flex-direction: column; gap: 6px;
 }
 .prow {
   display: flex; align-items: center; gap: 10px;
   border: 1px solid var(--glass-line); border-radius: 10px;
-  background: var(--glass-hi); color: var(--ink);
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  box-shadow: 0 1px 6px rgba(0,0,0,.30);
+  color: var(--ink);
   font-weight: 700; font-size: .9rem; padding: 10px 12px;
 }
 .prow .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(0,0,0,.25); flex: 0 0 auto; }
@@ -303,12 +311,16 @@ html[data-theme="dark"] .prow.all { color: var(--leaf); }
 #pickPanel {
   position: absolute; left: 50%; transform: translateX(-50%);
   bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 1002;
-  width: max-content; max-width: 94vw;
-  border-radius: 14px; padding: 10px;
+  width: max-content; max-width: 94vw; padding: 0;
 }
 #areaReadout {
   text-align: center; font-weight: 700; font-size: .82rem; color: var(--ink);
-  margin: 0 0 8px;
+  margin: 0 0 8px; padding: 6px 12px;
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  border: 1px solid var(--glass-line); border-radius: 10px;
+  box-shadow: 0 1px 6px rgba(0,0,0,.30);
 }
 #pickIcons {
   display: flex; justify-content: center; align-items: center;
@@ -317,7 +329,11 @@ html[data-theme="dark"] .prow.all { color: var(--leaf); }
 .ibtn {
   width: 46px; height: 46px; padding: 0; margin: 0;
   border: 1px solid var(--glass-line); border-radius: 12px;
-  background: var(--glass-hi); color: var(--ink);
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  box-shadow: 0 1px 6px rgba(0,0,0,.30);
+  color: var(--ink);
   display: flex; align-items: center; justify-content: center;
 }
 .ibtn.primary { background: var(--green); border-color: var(--green-dark); color: #fff; }
