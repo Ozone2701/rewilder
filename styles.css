@@ -237,7 +237,7 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
   display: inline-block; font-size: .72rem; font-weight: 700; border-radius: 999px;
   padding: 3px 8px; vertical-align: middle; background: var(--sage); color: var(--ink);
 }
-.badge.invasive { background: #d7e6f5; color: #2c5a80; }
+.badge.invasive { background: #f7d4d1; color: #a02c25; }
 .badge.native { background: #dcecd8; color: #2f5a35; }
 .badge.nonnative { background: #f7e8c8; color: #7a5a1e; }
 .badge.wildflower { background: #ecdff5; color: #6a3e85; }
