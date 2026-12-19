@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v53)
+   Rewilder — app.js (v54)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v51: Common name is a real dropdown (works like the species one) with
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v53'; // shown in Settings — set by this file
+const APP_VERSION = 'v54'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -1240,11 +1240,6 @@ function resizeImage(file, maxDim, quality) {
 
 /* ---------- GBIF web-fill ---------- */
 const GBIF_BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
-async function gbifFetch(url) {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('GBIF ' + r.status);
-  return r.json();
-}
 async function webFill() {
   const kind = currentKind();
   let species = '';
@@ -1257,92 +1252,68 @@ async function webFill() {
   if (commonIn && normKey(commonIn) !== normKey(species)) queries.push(commonIn);
   if (!queries.length) { toast('Type a common or species name first, then tap Fill.'); return; }
   const btn = $('btnWebFill');
-  const statusEl = $('webFillStatus');
   const oldLabel = btn.textContent;
   btn.disabled = true;
   btn.textContent = 'Searching GBIF…';
-  if (statusEl) statusEl.textContent = '';
   let m = null;
   try {
     for (const q of queries) {
       /* 1: exact scientific-name match */
-      try {
-        const t = await gbifFetch('https://api.gbif.org/v1/species/match?name=' +
-          encodeURIComponent(q));
-        if (t && t.usageKey && t.matchType !== 'NONE') {
-          m = { usageKey: t.usageKey,
-                canonicalName: t.canonicalName || t.scientificName,
-                family: t.family || '', vernacular: '' };
-          break;
-        }
-      } catch {}
-      /* 2: v53 — what species real GBIF records actually use this common name
-             (most-observed wins, so "Primrose" lands on Primula vulgaris) */
-      try {
-        const f = await gbifFetch('https://api.gbif.org/v1/occurrence/search?vernacularName=' +
-          encodeURIComponent(q) + '&limit=0&facet=taxon_key&facetLimit=10');
-        const counts = (((f.facets || [])[0] || {}).counts) || [];
-        for (const c of counts) {
-          if (!c.name) continue;
-          try {
-            const sp = await gbifFetch('https://api.gbif.org/v1/species/' + c.name);
-            if (sp && sp.kingdom === 'Plantae' && sp.rank !== 'GENUS' &&
-                ['SPECIES', 'SUBSPECIES', 'VARIETY'].includes(sp.rank)) {
-              m = { usageKey: String(sp.usageKey || sp.key),
-                    canonicalName: sp.canonicalName || sp.scientificName,
-                    family: sp.family || '', vernacular: '' };
-              break;
-            }
-          } catch {}
-        }
-      } catch {}
-      if (m) break;
-      /* 3: backbone name list — exact matches only, accepted names, no wrong-word picks */
-      try {
-        const s = await gbifFetch('https://api.gbif.org/v1/species/search?q=' +
-          encodeURIComponent(q) + '&datasetKey=' + GBIF_BACKBONE +
-          '&status=ACCEPTED&limit=1000');
-        const nq = normKey(q);
-        const vn = (x) => (x.vernacularNames || []).map(v => normKey(v.vernacularName));
-        const plants = (s.results || []).filter(x => x.kingdom === 'Plantae' && x.rank !== 'GENUS');
-        const hit =
-          plants.find(x => x.rank === 'SPECIES' && vn(x).includes(nq)) ||
-          plants.find(x => vn(x).includes(nq)) ||
-          plants.find(x => x.rank === 'SPECIES' && normKey(x.canonicalName) === nq) ||
-          plants.find(x => vn(x).some(v => v.split(/[\s-]+/).includes(nq)));
-        if (hit) {
-          const matches = (hit.vernacularNames || []).filter(v => normKey(v.vernacularName) === nq);
-          const rawVn = matches.find(v => (v.language || '').toLowerCase().startsWith('en')) || matches[0];
-          m = { usageKey: hit.usageKey,
-                canonicalName: hit.canonicalName || hit.scientificName,
-                family: hit.family || '', vernacular: rawVn ? rawVn.vernacularName : '' };
-        }
-      } catch {}
-      if (m) break;
+      const t = await fetch('https://api.gbif.org/v1/species/match?name=' +
+        encodeURIComponent(q)).then(r => r.json());
+      if (t && t.usageKey && t.matchType !== 'NONE') {
+        m = { usageKey: t.usageKey,
+              canonicalName: t.canonicalName || t.scientificName,
+              family: t.family || '',
+              vernacular: '' };
+        break;
+      }
+      /* 2: backbone search, exact common-name match first */
+      const s = await fetch('https://api.gbif.org/v1/species/search?q=' +
+        encodeURIComponent(q) + '&datasetKey=' + GBIF_BACKBONE + '&limit=500')
+        .then(r => r.json());
+      const nq = normKey(q);
+      const vn = (x) => (x.vernacularNames || []).map(v => normKey(v.vernacularName));
+      const plants = (s.results || []).filter(x => x.kingdom === 'Plantae');
+      const hit =
+        plants.find(x => x.rank === 'SPECIES' && vn(x).includes(nq)) ||
+        plants.find(x => x.rank !== 'GENUS' && vn(x).includes(nq)) ||
+        plants.find(x => x.rank === 'SPECIES' && normKey(x.canonicalName) === nq) ||
+        plants.find(x => x.rank !== 'GENUS' &&
+          vn(x).some(v => v.split(/[\s-]+/).includes(nq))) ||
+        plants.find(x => x.rank === 'SPECIES' &&
+          normKey(x.canonicalName || '').includes(nq)) ||
+        (s.results || []).find(x => vn(x).includes(nq));
+      if (hit) {
+        /* backbone hits carry their own vernacular names — no extra fetch */
+        const matches = (hit.vernacularNames || [])
+          .filter(v => normKey(v.vernacularName) === nq);
+        const rawVn = matches.find(v =>
+          (v.language || '').toLowerCase().startsWith('en')) || matches[0];
+        m = { usageKey: hit.usageKey,
+              canonicalName: hit.canonicalName || hit.scientificName,
+              family: hit.family || '',
+              vernacular: rawVn ? rawVn.vernacularName : '' };
+        break;
+      }
     }
-    if (!m) {
-      if (statusEl) statusEl.textContent = `No GBIF match for “${queries[0]}”.`;
-      toast(`No GBIF match found for “${queries[0]}”.`);
-      return;
-    }
+    if (!m) { toast(`No GBIF match found for “${queries[0]}”.`); return; }
 
-    /* link written FIRST — nothing below can block it */
-    let linkAdded = false;
+    /* v52: write the link FIRST — nothing below can block it */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       const notes = $('fNotes').value;
       if (!notes.includes(link)) {
         $('fNotes').value = notes ? notes.replace(/\s*$/, '') + '\n' + link : link;
-        linkAdded = true;
       }
     }
 
-    /* common name only if we don't already have one */
-    let common = m.vernacular || commonIn || '';
+    /* only fetch the common name if the search didn't already give it */
+    let common = m.vernacular || '';
     if (!common) {
       try {
-        const v = await gbifFetch('https://api.gbif.org/v1/species/' + m.usageKey +
-          '/vernacularNames');
+        const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
+          '/vernacularNames').then(r => r.json());
         const en = (v.results || []).filter(x =>
           (x.language || '').toLowerCase() === 'en' && x.preferred !== false);
         common = en.length ? en[0].vernacularName : '';
@@ -1369,12 +1340,8 @@ async function webFill() {
     } catch (err) {
       console.warn('Rewilder webFill field error:', err);
     }
-    const stat = `✓ GBIF ${m.usageKey} · ${m.canonicalName}${common ? ` (${common})` : ''} — ` +
-      (linkAdded ? 'link added to Notes' : 'link already in Notes');
-    if (statusEl) statusEl.textContent = stat;
     toast(`Filled from GBIF: ${m.canonicalName}${common ? ` (${common})` : ''}`);
   } catch {
-    if (statusEl) statusEl.textContent = 'Could not reach GBIF — check connection.';
     toast('Could not reach GBIF — check your connection.');
   } finally {
     btn.disabled = false;
