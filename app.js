@@ -1264,7 +1264,8 @@ async function webFill() {
       if (t && t.usageKey && t.matchType !== 'NONE') {
         m = { usageKey: t.usageKey,
               canonicalName: t.canonicalName || t.scientificName,
-              family: t.family || '' };
+              family: t.family || '',
+              vernacular: '' };
         break;
       }
       /* 2: backbone search, exact common-name match first */
@@ -1284,42 +1285,60 @@ async function webFill() {
           normKey(x.canonicalName || '').includes(nq)) ||
         (s.results || []).find(x => vn(x).includes(nq));
       if (hit) {
+        /* backbone hits carry their own vernacular names — no extra fetch */
+        const matches = (hit.vernacularNames || [])
+          .filter(v => normKey(v.vernacularName) === nq);
+        const rawVn = matches.find(v =>
+          (v.language || '').toLowerCase().startsWith('en')) || matches[0];
         m = { usageKey: hit.usageKey,
               canonicalName: hit.canonicalName || hit.scientificName,
-              family: hit.family || '' };
+              family: hit.family || '',
+              vernacular: rawVn ? rawVn.vernacularName : '' };
         break;
       }
     }
     if (!m) { toast(`No GBIF match found for “${queries[0]}”.`); return; }
-    let common = '';
-    try {
-      const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
-        '/vernacularNames').then(r => r.json());
-      const en = (v.results || []).filter(x =>
-        (x.language || '').toLowerCase() === 'en' && x.preferred !== false);
-      common = en.length ? en[0].vernacularName : '';
-    } catch {}
-    draftId = {
-      latin: m.canonicalName || queries[0],
-      latin_author: '',
-      common: common || commonIn || (draftId && draftId.common) || '',
-      family: m.family || (draftId && draftId.family) || '',
-      organ: (draftId && draftId.organ) || '',
-      score: (draftId && draftId.score != null) ? draftId.score : null,
-      source: (draftId && draftId.source) || 'gbif',
-      gbif: m.usageKey
-    };
-    const latin = m.canonicalName || queries[0];
-    if (kind === 'invasive') setPlant(latin);
-    else if (kind === 'native') setSpeciesValue(latin);
-    else $('fSpeciesType').value = latin;
-    if (!commonName() && common) setCommonValue(common);
+
+    /* v52: write the link FIRST — nothing below can block it */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       const notes = $('fNotes').value;
       if (!notes.includes(link)) {
         $('fNotes').value = notes ? notes.replace(/\s*$/, '') + '\n' + link : link;
       }
+    }
+
+    /* only fetch the common name if the search didn't already give it */
+    let common = m.vernacular || '';
+    if (!common) {
+      try {
+        const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
+          '/vernacularNames').then(r => r.json());
+        const en = (v.results || []).filter(x =>
+          (x.language || '').toLowerCase() === 'en' && x.preferred !== false);
+        common = en.length ? en[0].vernacularName : '';
+      } catch {}
+    }
+
+    /* field filling is defensive — can never stop the link or the toast */
+    try {
+      draftId = {
+        latin: m.canonicalName || queries[0],
+        latin_author: '',
+        common: common || commonIn || (draftId && draftId.common) || '',
+        family: m.family || (draftId && draftId.family) || '',
+        organ: (draftId && draftId.organ) || '',
+        score: (draftId && draftId.score != null) ? draftId.score : null,
+        source: (draftId && draftId.source) || 'gbif',
+        gbif: m.usageKey
+      };
+      const latin = m.canonicalName || queries[0];
+      if (kind === 'invasive') setPlant(latin);
+      else if (kind === 'native') setSpeciesValue(latin);
+      else $('fSpeciesType').value = latin;
+      if (!commonName() && common) setCommonValue(common);
+    } catch (err) {
+      console.warn('Rewilder webFill field error:', err);
     }
     toast(`Filled from GBIF: ${m.canonicalName}${common ? ` (${common})` : ''}`);
   } catch {
