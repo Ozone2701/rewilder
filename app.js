@@ -1542,6 +1542,7 @@ function renderIdResults(quotaLeft) {
   document.querySelectorAll('.idok').forEach(b =>
     b.addEventListener('click', () => confirmFromCard(+b.dataset.ok)));
   document.querySelectorAll('.idno').forEach(b =>
+    b.addEventListener('click', () => cancelIdentification()));
   document.querySelectorAll('.idthumbs img').forEach(img =>
     img.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1549,8 +1550,7 @@ function renderIdResults(quotaLeft) {
       document.querySelectorAll('.idthumbs img.zoom')
         .forEach(x => x.classList.remove('zoom'));
       if (!wasBig) img.classList.add('zoom');
-    }));   
-    b.addEventListener('click', () => cancelIdentification()));
+    }));
 }
 function confirmFromCard(i) {
   const r = idResults[i];
