@@ -478,3 +478,10 @@ table.detail td { padding: 7px 0; }
 /* v56: tap a result thumbnail to enlarge, tap again to shrink */
 .idthumbs img.zoom { width: 100%; height: auto; max-height: 60vh; object-fit: contain; }
 .idno .i { width: 18px; height: 18px; margin: 0; }
+
+/* v57: GRIIS invasive banner */
+.griis-banner {
+  margin-top: 12px; padding: 10px 12px;
+  border: 2px solid var(--danger); border-radius: var(--radius);
+  color: var(--danger); font-weight: 800; font-size: .95rem;
+}
