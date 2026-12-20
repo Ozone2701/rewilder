@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v60)
+   Rewilder — app.js (v61)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v60: single Add page (all categories), map filter chips, hub button
@@ -7,7 +7,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v60'; // shown in Settings — set by this file
+const APP_VERSION = 'v61'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -2059,12 +2059,10 @@ function choosePickMode(mode) {
 }
 function setPickMode(m) {
   pickMode = m;
-  $('btnUndoVertex').hidden = false;
-  $('btnClearShape').hidden = false;
   $('areaReadout').hidden = (m === 'point');
   clearTempPick();
   syncPickButtons();
-  /* v61: pick bar replaces the hub buttons while drawing */
+  /* v61/v62: pick cluster replaces the hub buttons while picking */
   $('btnHub').hidden = true;
   $('hubCluster').hidden = true;
   showPickBar();
@@ -2134,6 +2132,8 @@ function updatePickPoly() {
   }
 }
 function undoVertex() {
+  if (!pickMode) return;
+  if (pickMode === 'point') return;   /* nothing to undo until a pin exists */
   const m = vertexMarkers.pop();
   if (m) map.removeLayer(m);
   updatePickPoly();
