@@ -328,22 +328,21 @@ html[data-theme="dark"] .prow.all { color: var(--leaf); }
   border: 1px solid var(--glass-line); border-radius: 10px;
   box-shadow: 0 1px 6px rgba(0,0,0,.30);
 }
+/* v62: circular pick buttons (two rows, like the hub cluster) */
 #pickIcons {
-  display: flex; justify-content: center; align-items: center;
-  gap: 12px; flex-wrap: wrap;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
-.ibtn {
-  width: 46px; height: 46px; padding: 0; margin: 0;
-  border: 1px solid var(--glass-line); border-radius: 12px;
-  background: var(--glass);
-  -webkit-backdrop-filter: saturate(180%) blur(14px);
-  backdrop-filter: saturate(180%) blur(14px);
-  box-shadow: 0 1px 6px rgba(0,0,0,.30);
-  color: var(--ink);
+.prow2 { display: flex; gap: 12px; align-items: center; }
+.pbtn {
+  width: 52px; height: 52px; padding: 0; margin: 0;
+  border: 0; border-radius: 50%;
+  background: var(--green); color: #fff;
+  box-shadow: 0 3px 10px rgba(36,59,40,.45);
   display: flex; align-items: center; justify-content: center;
 }
-.ibtn.primary { background: var(--green); border-color: var(--green-dark); color: #fff; }
-.ibtn.danger { color: var(--danger); }
+.pbtn .i { width: 22px; height: 22px; margin: 0; }
+.pbtn:active { background: var(--leaf); }
+.pspace { width: 52px; height: 52px; flex: 0 0 auto; }
 .vtx {
   width: 22px; height: 22px; border-radius: 50%;
   background: #1565c0; border: 3px solid #fff;
