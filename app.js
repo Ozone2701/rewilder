@@ -40,7 +40,7 @@ const NATIVE_COMMONS = [
   'Hawthorn', 'Hazel', 'Holly', 'Juniper', 'Pedunculate oak',
   'Purging buckthorn', 'Rowan', "Scot's pine", 'Sessile oak',
   'Silver birch', 'Spindle', 'Strawberry tree', 'Wych elm', 'Whitebeam',
-  'Wild cherry', 'Yew', 'Guelder Rose'
+  'Wild cherry', 'Yew', 'Guelder rose'
 ];
 const COMMON_TO_LATIN = {
   'Rhododendron': 'Rhododendron ponticum',
@@ -75,7 +75,7 @@ const COMMON_TO_LATIN = {
   'Whitebeam': 'Sorbus aria',
   'Wild cherry': 'Prunus avium',
   'Yew': 'Taxus baccata',
-  'Guelder Rose': 'Viburnum opulus'
+  'Guelder rose': 'Viburnum opulus'
 };
 const LATIN_TO_COMMON = {};
 for (const [c, l] of Object.entries(COMMON_TO_LATIN)) LATIN_TO_COMMON[l] = c;
