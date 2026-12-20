@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v55)
+   Rewilder — app.js (v56)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v51: Common name is a real dropdown (works like the species one) with
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v55'; // shown in Settings — set by this file
+const APP_VERSION = 'v56'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -342,6 +342,7 @@ async function init() {
 
   fillPlantSelect();
   for (const p of PLANT_SUGGESTIONS) $('plantList').append(new Option(p));
+  $('fMethod').append(new Option('Select', ''));
   for (const m of METHODS) $('fMethod').append(new Option(m, m));
   for (const u of UNITS) $('fUnit').append(new Option(u, u));
   fillSpecies();
@@ -416,6 +417,7 @@ async function init() {
   on('btnPickMap', 'click', pickOnMap);
   on('btnRepeatLast', 'click', repeatLast);
   on('btnWebFill', 'click', webFill);
+  on('btnIdPhotoForm', 'click', identifyFromForm);
   on('measureToggle', 'click', toggleMeasure);
   document.querySelectorAll('#segSize button').forEach(b =>
     b.addEventListener('click', () => setSize(b.dataset.size)));
@@ -796,7 +798,7 @@ function routeKind(kind) {
 function fillPlantSelect() {
   const sel = $('fPlantSel');
   sel.innerHTML = '';
-  sel.append(new Option('— choose plant —', ''));
+  sel.append(new Option('Select', ''));
   for (const c of INVASIVE_COMMONS) {
     const latin = COMMON_TO_LATIN[c];
     if (latin) sel.append(new Option(latin, latin));
@@ -806,7 +808,7 @@ function fillPlantSelect() {
 function fillSpecies() {
   const sel = $('fSpecies');
   sel.innerHTML = '';
-  sel.append(new Option('— choose species —', ''));
+  sel.append(new Option('Select', ''));
   for (const c of NATIVE_COMMONS) {
     const latin = COMMON_TO_LATIN[c];
     if (latin) sel.append(new Option(latin, latin));
@@ -824,7 +826,7 @@ function fillCommonList() {
   if (!sel) return;
   const prev = sel.value;
   sel.innerHTML = '';
-  sel.append(new Option('— choose —', ''));
+  sel.append(new Option('Select', ''));
   for (const s of commonListFor(currentKind())) sel.append(new Option(s, s));
   sel.append(new Option('Other…', COMMON_OTHER));
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
@@ -960,9 +962,7 @@ function updateKindFields() {
     const dl = $('speciesTypeList');
     dl.innerHTML = '';
     for (const s of list) dl.append(new Option(s, s));
-    $('typeLabel').textContent =
-      (kind === 'fungi' || kind === 'mushroom') ? 'Fungi name (Latin)' :
-      kind === 'lichen' ? 'Lichen name (Latin)' : 'Species name (Latin)';
+    $('typeLabel').textContent = 'Latin name';
   }
   if (isInv) syncPlantOtherVisibility();
   fillCommonList();
@@ -1349,6 +1349,14 @@ async function webFill() {
     btn.textContent = oldLabel;
   }
 }
+function identifyFromForm() {
+  if (!plantnetKey()) {
+    toast('Add your Pl@ntNet API key in Settings first.');
+    showTab('settings');
+    return;
+  }
+  $('fIdPhoto').click();
+}
 
 /* ---------- Pl@ntNet identification ---------- */
 function plantnetKey() {
@@ -1534,6 +1542,14 @@ function renderIdResults(quotaLeft) {
   document.querySelectorAll('.idok').forEach(b =>
     b.addEventListener('click', () => confirmFromCard(+b.dataset.ok)));
   document.querySelectorAll('.idno').forEach(b =>
+  document.querySelectorAll('.idthumbs img').forEach(img =>
+    img.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const wasBig = img.classList.contains('zoom');
+      document.querySelectorAll('.idthumbs img.zoom')
+        .forEach(x => x.classList.remove('zoom'));
+      if (!wasBig) img.classList.add('zoom');
+    }));   
     b.addEventListener('click', () => cancelIdentification()));
 }
 function confirmFromCard(i) {
@@ -1657,7 +1673,7 @@ function repeatLast() {
   setCommonValue(last.common || '');
   $('fGrowth').value = last.growth || '';
   $('fLichenColour').value = last.lichen_colour || '';
-  $('fMethod').value = last.method || METHODS[0];
+  $('fMethod').value = last.method || '';
   const k = last.kind || 'invasive';
   if (k !== 'fungi' && k !== 'mushroom' && k !== 'lichen') {
     $('fFlowering').checked = !!last.flowering;
@@ -1781,10 +1797,11 @@ async function saveRecord() {
   try {
     await dbPut(rec);
     toast('Saved on this device');
+    const stay = logPage;
     resetForm();
     pendingKind = null;
     await refresh();
-    showTab('map');
+    showTab(stay);
   } catch (err) {
     toast('Save failed: ' + err);
   }
@@ -2013,7 +2030,7 @@ function editRecord(id) {
   setCommonValue(r.common || '');
   $('fGrowth').value = r.growth || '';
   $('fLichenColour').value = r.lichen_colour || '';
-  $('fMethod').value = r.method || METHODS[0];
+  $('fMethod').value = r.method || '';
   const kind = r.kind || 'invasive';
   if (kind !== 'fungi' && kind !== 'mushroom' && kind !== 'lichen') {
     $('fFlowering').checked = !!r.flowering;
