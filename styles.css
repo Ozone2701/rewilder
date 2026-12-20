@@ -475,4 +475,6 @@ table.detail td { padding: 7px 0; }
   color: var(--danger);
   display: flex; align-items: center; justify-content: center;
 }
+/* v56: tap a result thumbnail to enlarge, tap again to shrink */
+.idthumbs img.zoom { width: 100%; height: auto; max-height: 60vh; object-fit: contain; }
 .idno .i { width: 18px; height: 18px; margin: 0; }
