@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v57)
+   Rewilder — app.js (v58)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v51: Common name is a real dropdown (works like the species one) with
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v57'; // shown in Settings — set by this file
+const APP_VERSION = 'v58'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -909,6 +909,7 @@ function onCommonPick() {
         $('plantOtherWrap').hidden = false;
       }
       updateSizeVisibility();
+      runInvasiveChecks(latin);
     }
   } else if (kind === 'native') {
     if (latin) {
@@ -1239,8 +1240,28 @@ function resizeImage(file, maxDim, quality) {
   });
 }
 
-/* v57: GRIIS Ireland invasive-species register check */
+/* v58: two-tier invasive check — curated high-impact list + GRIIS register */
 const GRIIS_DATASET = '278c9199-be97-4fd0-9c6c-6c46c4e2369e';
+/* High-impact invasive species in Ireland — edit this list freely.
+   Checked offline and instantly. */
+const HIGH_IMPACT_LATIN = [
+  'Rhododendron ponticum', 'Prunus laurocerasus',
+  'Reynoutria japonica', 'Fallopia japonica', 'Polygonum cuspidatum',
+  'Reynoutria sachalinensis', 'Fallopia sachalinensis',
+  'Reynoutria bohemica', 'Fallopia bohemica',
+  'Impatiens glandulifera', 'Heracleum mantegazzianum',
+  'Cotoneaster simonsii', 'Cotoneaster horizontalis',
+  'Cotoneaster integrifolius', 'Cotoneaster bullatus',
+  'Persicaria campanulata', 'Gunnera tinctoria', 'Gunnera manicata',
+  'Lysichiton americanus', 'Crocosmia crocosmiiflora',
+  'Petasites fragrans', 'Acer pseudoplatanus', 'Buddleja davidii',
+  'Clematis vitalba', 'Hippophae rhamnoides',
+  'Crassula helmsii', 'Hydrocotyle ranunculoides',
+  'Myriophyllum aquaticum', 'Lagarosiphon major',
+  'Elodea nuttallii', 'Lemna minuta', 'Azolla filiculoides'
+];
+const HIGH_IMPACT_KEYS =
+  HIGH_IMPACT_LATIN.map(s => s.toLowerCase().replace(/[^a-z]+/g, ''));
 async function checkGriis(latin) {
   if (!latin) return false;
   try {
@@ -1250,9 +1271,44 @@ async function checkGriis(latin) {
     return (d.count || 0) > 0;
   } catch { return false; }
 }
-function showGriisBanner(flag) {
+function showInvasiveBanner(level) {  /* 'high' | 'reg' | null */
   const el = $('griisBanner');
-  if (el) el.hidden = !flag;
+  if (!el) return;
+  el.classList.remove('high', 'reg');
+  if (level === 'high') {
+    el.textContent = '⚠ High-impact invasive species';
+    el.classList.add('high');
+    el.hidden = false;
+  } else if (level === 'reg') {
+    el.textContent = 'On the Irish introduced & invasive register (GRIIS)';
+    el.classList.add('reg');
+    el.hidden = false;
+  } else {
+    el.hidden = true;
+  }
+}
+function highImpactFor(latin) {
+  if (!latin) return false;
+  const key = String(latin).toLowerCase().replace(/[^a-z]+/g, '');
+  if (HIGH_IMPACT_KEYS.includes(key)) return true;
+  const fromCommon = COMMON_TO_LATIN_BY_KEY[normKey(latin)];
+  if (!fromCommon) return false;
+  return HIGH_IMPACT_KEYS.includes(
+    fromCommon.toLowerCase().replace(/[^a-z]+/g, ''));
+}
+async function runInvasiveChecks(latin) {
+  const high = highImpactFor(latin);
+  if (high) showInvasiveBanner('high');   /* red shows instantly, works offline */
+  const onReg = await checkGriis(latin);
+  if (draftId) { draftId.griis = onReg; draftId.highImpact = high; }
+  if (high) {
+    if (onReg) toast('⚠ High-impact invasive — also on the GRIIS register.', 4000);
+  } else if (onReg) {
+    showInvasiveBanner('reg');
+    toast('On the Irish introduced & invasive register (GRIIS).', 4000);
+  } else {
+    showInvasiveBanner(null);
+  }
 }
 
 /* ---------- GBIF web-fill ---------- */
@@ -1316,16 +1372,7 @@ async function webFill() {
     }
     if (!m) { toast(`No GBIF match found for “${queries[0]}”.`); return; }
 
-     /* v57: GRIIS Ireland invasive-register check (fire-and-forget) */
-    const griisName = m.canonicalName || queries[0];
-    checkGriis(griisName).then(flag => {
-      draftId = draftId || {};
-      draftId.griis = flag;
-      showGriisBanner(flag);
-      if (flag) toast('⚠ On the Irish invasive species register (GRIIS).', 4000);
-    });
-
-    /* v52: write the link FIRST — nothing below can block it */
+     /* v52: write the link FIRST — nothing below can block it */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       const notes = $('fNotes').value;
@@ -1366,6 +1413,7 @@ async function webFill() {
     } catch (err) {
       console.warn('Rewilder webFill field error:', err);
     }
+    runInvasiveChecks(m.canonicalName || queries[0]);
     toast(`Filled from GBIF: ${m.canonicalName}${common ? ` (${common})` : ''}`);
   } catch {
     toast('Could not reach GBIF — check your connection.');
@@ -1633,10 +1681,7 @@ function confirmIdentification(kind) {
     organ: idOrgan, score: r.score ?? null, source: 'plantnet',
     gbif: (r.gbif && r.gbif.id) || ''
   };
-  checkGriis(latin).then(flag => {
-    if (draftId) { draftId.griis = flag; showGriisBanner(flag); }
-    if (flag) toast('⚠ On the Irish invasive species register (GRIIS).', 4000);
-  });
+  runInvasiveChecks(latin);
   routeKind(kind);
   if (kind === 'invasive') setPlant(latin);
   else if (kind === 'native') setSpeciesValue(latin);
@@ -1809,6 +1854,7 @@ async function saveRecord() {
     id_source: (idSrc && idSrc.source) || '',
     gbif_id: (idSrc && idSrc.gbif) || (existing ? existing.gbif_id : '') || '',
     griis_invasive: !!(idSrc && idSrc.griis),
+    griis_high_impact: !!(idSrc && idSrc.highImpact),
     lat, lon,
     acc: (usePoly || useLine) ? null : draftLoc.acc,
     locSrc,
@@ -1854,7 +1900,7 @@ function resetForm() {
   $('fSpecies').value = '';
   $('fSpeciesType').value = '';
   $('fCommonOther').value = '';
-  showGriisBanner(false);
+  showInvasiveBanner(null);
   $('fFollowDate').value = '';
   updateFollowDateVisibility();
   renderThumbs();
@@ -2015,8 +2061,12 @@ function viewRecord(id) {
       <tr><th>Identification</th><td>${idText(r)}</td></tr>
       ${kind === 'lichen' ? `<tr><th>Growth form</th><td>${esc(r.growth || '—')}</td></tr>
       <tr><th>Colour</th><td>${esc(r.lichen_colour || '—')}</td></tr>` : ''}
-      ${r.griis_invasive ? '<tr><th style="color:var(--danger)">Invasive register</th>' +
-        '<td style="color:var(--danger);font-weight:700">Yes — GRIIS Ireland</td></tr>' : ''}
+      ${(r.griis_high_impact || r.griis_invasive) ?
+        `<tr><th style="color:var(--danger)">Invasive flags</th>` +
+        `<td style="color:var(--danger);font-weight:700">` +
+        `${r.griis_high_impact ? 'High-impact invasive' : ''}` +
+        `${r.griis_high_impact && r.griis_invasive ? ' · ' : ''}` +
+        `${r.griis_invasive ? 'GRIIS register' : ''}</td></tr>` : ''}
       <tr><th>GBIF</th><td>${r.gbif_id
         ? `${esc(r.gbif_id)} · ${linkify('https://www.gbif.org/species/' + r.gbif_id)}`
         : '—'}</td></tr>
@@ -2053,7 +2103,8 @@ function editRecord(id) {
     common: r.common || '', family: r.family || '',
     organ: r.id_organ || '', score: r.id_score ?? null,
     source: r.id_source || '', gbif: r.gbif_id || '',
-    griis: r.griis_invasive === true
+    griis: r.griis_invasive === true,
+    highImpact: r.griis_high_impact === true
   } : null;
   let dtv = r.datetime || '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dtv)) {
@@ -2062,7 +2113,7 @@ function editRecord(id) {
   }
   $('fDatetime').value = dtv.slice(0, 16);
   setCommonValue(r.common || '');
-  showGriisBanner(r.griis_invasive === true);
+  showInvasiveBanner(r.griis_high_impact ? 'high' : (r.griis_invasive ? 'reg' : null));
   $('fGrowth').value = r.growth || '';
   $('fLichenColour').value = r.lichen_colour || '';
   $('fMethod').value = r.method || '';
@@ -2504,6 +2555,7 @@ function featureProps(r) {
     id_source: r.id_source || '',
     gbif_id: r.gbif_id || '',
     griis_invasive: !!r.griis_invasive,
+    griis_high_impact: !!r.griis_high_impact,
     growth_form: r.growth || '',
     lichen_colour: r.lichen_colour || '',
     flowering: !!r.flowering,
@@ -2567,7 +2619,7 @@ function exportCSV() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
   const head = ['id', 'kind', 'fungi_type', 'plant',
     'latin', 'latin_author', 'common_name', 'family', 'id_organ', 'id_score', 'id_source',
-    'gbif_id', 'griis_invasive', 'growth_form', 'lichen_colour',
+    'gbif_id', 'griis_invasive', 'griis_high_impact', 'growth_form', 'lichen_colour',
     'datetime', 'method', 'flowering',
     'health', 'health_other', 'size',
     'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
@@ -2580,7 +2632,8 @@ function exportCSV() {
     r.latin || '', r.latin_author || '', r.common || '', r.family || '',
     r.id_organ || '', (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : '',
     r.id_source || '',
-    r.gbif_id || '', r.griis_invasive ? 'yes' : 'no', r.growth || '', r.lichen_colour || '',
+        r.gbif_id || '', r.griis_invasive ? 'yes' : 'no', r.griis_high_impact ? 'yes' : 'no',
+    r.growth || '', r.lichen_colour || '',
     r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
     r.health || '', (r.healthOther || r.health_other || ''), r.size || '',
