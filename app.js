@@ -420,7 +420,11 @@ async function init() {
   on('hubAdd', 'click', () => { closeHub(); showTab('add'); });
   on('hubList', 'click', () => { closeHub(); showTab('list'); });
   on('hubCog', 'click', () => { closeHub(); showTab('settings'); });
-  on('hubCam', 'click', () => { closeHub(); identifyFromForm(); });
+    on('hubCam', 'click', () => { closeHub(); identifyFromForm(); });
+  /* v61: back buttons */
+  on('btnBackAdd', 'click', () => { resetForm(); showTab('map'); });
+  on('btnBackList', 'click', () => showTab('map'));
+  on('btnBackSettings', 'click', () => showTab('map'));
 
   /* Pl@ntNet wiring */
   on('fIdPhoto', 'change', onIdPhotoChosen);
@@ -460,9 +464,7 @@ async function init() {
   on('btnCSV', 'click', exportCSV);
   on('importFile', 'change', importBackup);
 
-  /* tabs + modal */
-  document.querySelectorAll('.tabbar button').forEach(b =>
-    b.addEventListener('click', () => showTab(b.dataset.tab)));
+  /* v61: modal only — tab bar removed; hub + back buttons navigate */
   on('viewModal', 'click', e => { if (e.target === $('viewModal')) closeModal(); });
 
   loadMarkerVis();
@@ -587,10 +589,9 @@ function showTab(name) {
     curTab = name;
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     $(VIEW_OF[name] || 'view-map').classList.add('active');
-    document.querySelectorAll('.tabbar button').forEach(b =>
-      b.classList.toggle('active', b.dataset.tab === name));
-    $('hdrTitle').textContent = TITLES[name] || 'Rewilder';
+        $('hdrTitle').textContent = TITLES[name] || 'Rewilder';
     $('saveFab').hidden = (name !== 'add');
+    if (name !== 'map') closeHub();
     if (name === 'add') refreshKindControls();
   } catch (err) { console.error('showTab:', err); }
   if (name === 'map') {
@@ -2058,12 +2059,15 @@ function choosePickMode(mode) {
 }
 function setPickMode(m) {
   pickMode = m;
-  const isPoint = (m === 'point');
-  $('btnUndoVertex').hidden = isPoint;
-  $('btnClearShape').hidden = isPoint;
-  $('areaReadout').hidden = isPoint;
+  $('btnUndoVertex').hidden = false;
+  $('btnClearShape').hidden = false;
+  $('areaReadout').hidden = (m === 'point');
   clearTempPick();
   syncPickButtons();
+  /* v61: pick bar replaces the hub buttons while drawing */
+  $('btnHub').hidden = true;
+  $('hubCluster').hidden = true;
+  showPickBar();
 }
 function syncPickButtons() {
   const states = { point: 'btnPickPoint', area: 'btnPickArea', line: 'btnPickHedge' };
@@ -2206,6 +2210,7 @@ function cancelPick() {
   const wasForm = (pickOrigin === 'form');
   endPickSessionUI();
   if (wasForm) showTab('add');
+  else openHub();   /* v61: cancel returns to state 2 — cluster open */
 }
 
 /* ---------- Compass puck ---------- */
