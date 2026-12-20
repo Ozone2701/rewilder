@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v58)
+   Rewilder — app.js (v59)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v51: Common name is a real dropdown (works like the species one) with
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v58'; // shown in Settings — set by this file
+const APP_VERSION = 'v59'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -1245,20 +1245,34 @@ const GRIIS_DATASET = '278c9199-be97-4fd0-9c6c-6c46c4e2369e';
 /* High-impact invasive species in Ireland — edit this list freely.
    Checked offline and instantly. */
 const HIGH_IMPACT_LATIN = [
-  'Rhododendron ponticum', 'Prunus laurocerasus',
+  /* Knotweeds & bindweeds */
   'Reynoutria japonica', 'Fallopia japonica', 'Polygonum cuspidatum',
   'Reynoutria sachalinensis', 'Fallopia sachalinensis',
   'Reynoutria bohemica', 'Fallopia bohemica',
-  'Impatiens glandulifera', 'Heracleum mantegazzianum',
+  'Persicaria campanulata', 'Persicaria wallichii',
+  'Fallopia baldschuanica',
+  /* Woody invaders */
+  'Rhododendron ponticum', 'Prunus laurocerasus',
+  'Acer pseudoplatanus', 'Ailanthus altissima',
+  'Buddleja davidii', 'Clematis vitalba', 'Hippophae rhamnoides',
+  'Rosa rugosa', 'Parthenocissus quinquefolia', 'Parthenocissus inserta',
+  /* Cotoneasters */
   'Cotoneaster simonsii', 'Cotoneaster horizontalis',
   'Cotoneaster integrifolius', 'Cotoneaster bullatus',
-  'Persicaria campanulata', 'Gunnera tinctoria', 'Gunnera manicata',
-  'Lysichiton americanus', 'Crocosmia crocosmiiflora',
-  'Petasites fragrans', 'Acer pseudoplatanus', 'Buddleja davidii',
-  'Clematis vitalba', 'Hippophae rhamnoides',
+  'Cotoneaster lacteus', 'Cotoneaster watereri',
+  /* Wetland / riparian */
+  'Impatiens glandulifera', 'Heracleum mantegazzianum',
+  'Gunnera tinctoria', 'Gunnera manicata', 'Lysichiton americanus',
+  'Petasites fragrans',
+  /* Aquatics */
   'Crassula helmsii', 'Hydrocotyle ranunculoides',
   'Myriophyllum aquaticum', 'Lagarosiphon major',
-  'Elodea nuttallii', 'Lemna minuta', 'Azolla filiculoides'
+  'Elodea canadensis', 'Elodea nuttallii',
+  'Lemna minuta', 'Azolla filiculoides',
+  'Cabomba caroliniana',
+  'Ludwigia grandiflora', 'Ludwigia peploides',
+  /* Garden escapes */
+  'Crocosmia crocosmiiflora'
 ];
 const HIGH_IMPACT_KEYS =
   HIGH_IMPACT_LATIN.map(s => s.toLowerCase().replace(/[^a-z]+/g, ''));
