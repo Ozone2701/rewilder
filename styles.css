@@ -479,6 +479,32 @@ table.detail td { padding: 7px 0; }
 .idthumbs img.zoom { width: 100%; height: auto; max-height: 60vh; object-fit: contain; }
 .idno .i { width: 18px; height: 18px; margin: 0; }
 
+/* ---------- v60: hub button + cluster (bottom centre) ---------- */
+#btnHub {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1001;
+  min-height: 60px; min-width: 60px; border-radius: 50%;
+  background: var(--green); border-color: var(--green-dark); color: #fff;
+  box-shadow: 0 4px 14px rgba(36,59,40,.5);
+}
+#btnHub .i { width: 26px; height: 26px; }
+#hubCluster {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 1001;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+#hubCluster .row { display: flex; gap: 12px; align-items: center; }
+.hub-mini {
+  min-height: 48px; min-width: 48px; padding: 8px;
+  border-radius: 50%;
+}
+.hub-big {
+  min-height: 60px; min-width: 60px; padding: 8px;
+  border-radius: 50%;
+  background: var(--green); border-color: var(--green-dark); color: #fff;
+  box-shadow: 0 4px 14px rgba(36,59,40,.5);
+}
+
 /* v58: two-tier invasive banners */
 .griis-banner {
   margin-top: 12px; padding: 10px 12px;

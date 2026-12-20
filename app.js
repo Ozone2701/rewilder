@@ -1,25 +1,21 @@
 /* =====================================================================
-   Rewilder — app.js (v59)
+   Rewilder — app.js (v60)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v51: Common name is a real dropdown (works like the species one) with
-   an "Other…" free-text option; two-way common<->Latin fill; Pl@ntNet,
-   GBIF fill and Save-with-common-name-only all preserved.
+   v60: single Add page (all categories), map filter chips, hub button
+   cluster, Irish-name field (GBIF), neutral pin flow.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v59'; // shown in Settings — set by this file
+const APP_VERSION = 'v60'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
 const MAP_MAX_ZOOM = 22;
 const MAP_NATIVE_ZOOM = 19;
-const DEFAULT_PLANT = 'Rhododendron ponticum';
 const DEFAULT_VIEW_M = 400;
 const DEFAULT_MINI_M = 200;
 
-const PLANT_OTHER = '__other__';
-const COMMON_OTHER = '__commonOther__';
 const PLANT_SUGGESTIONS = [
   'Giant knotweed', 'Bohemian knotweed', 'Giant hogweed',
   'Himalayan balsam', 'Himalayan knotweed', 'Giant rhubarb (Gunnera)',
@@ -139,6 +135,8 @@ const CAT_STYLE = {
 const FOLLOWUP_STROKE = '#d84315';
 const KINDS = Object.keys(CAT_META);
 const MAX_PHOTOS = 4;
+const COMMON_OTHER = '__commonOther__';
+const LATIN_OTHER = '__latinOther__';
 
 /* ---------- Pl@ntNet ---------- */
 const PLANTNET_PROJECT = 'all';
@@ -308,19 +306,16 @@ let draftLine = null;
 let drawn = null;
 let mapFilledAmount = false;
 let draftSize = '', draftDensity = '', draftCountType = 'approx';
-let logPage = 'inv';
-let treeKind = 'native';
-let fungiSel = 'fungi';
+let addKind = 'invasive';   /* category on the single Add page */
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let locMap = null, locLayer = null;
 let pickMode = null;
-let pickKind = null;
 let pickOrigin = 'map';
-let pendingKind = null;
 let setCentreMode = false;
 let mapInitialised = false;
 let locBusy = false;
+/* v60: marker filter — multi-tick set like the old pop-out */
 let markerVis = {
   invasive: true, native: true, nonnative: true, wildflower: true,
   fungi: true, mushroom: true, lichen: true
@@ -340,13 +335,11 @@ async function init() {
 
   showTab('map');
 
-  fillPlantSelect();
-  for (const p of PLANT_SUGGESTIONS) $('plantList').append(new Option(p));
-  $('fMethod').append(new Option('Select', ''));
-  for (const m of METHODS) $('fMethod').append(new Option(m, m));
+  fillMethod();
+  for (const m of METHODS) {} /* (kept for clarity) */
+  for (const p of PLANT_SUGGESTIONS) $('latinList').append(new Option(p));
   for (const u of UNITS) $('fUnit').append(new Option(u, u));
-  fillSpecies();
-  fillCommonList();
+  refreshKindControls();
 
   syncThemeIcon();
   on('btnTheme', 'click', () => {
@@ -367,37 +360,11 @@ async function init() {
   on('recordForm', 'submit', (e) => { e.preventDefault(); saveRecord(); });
   on('btnSaveFab', 'click', () => saveRecord());
   on('btnCancelEdit', 'click', () => { resetForm(); showTab('map'); });
-  on('fPlantSel', 'change', () => {
-    syncPlantOtherVisibility();
-    const v = $('fPlantSel').value;
-    const common = (v && v !== PLANT_OTHER) ? LATIN_TO_COMMON[v] : '';
-    if (common && !commonName()) setCommonValue(common);
-    updateSizeVisibility();
-  });
-  on('fPlantOther', 'input', () => {
-    updateSizeVisibility();
-    const latin = $('fPlantOther').value.trim();
-    const common = LATIN_TO_COMMON[latin];
-    if (common && !commonName()) setCommonValue(common);
-  });
-  document.querySelectorAll('#segTree button').forEach(b =>
+  document.querySelectorAll('#segKind button').forEach(b =>
     b.addEventListener('click', () => {
-      treeKind = b.dataset.tk;
-      syncTreeSeg(); updateKindFields();
+      addKind = b.dataset.k;
+      refreshKindControls();
     }));
-  document.querySelectorAll('#segFungi button').forEach(b =>
-    b.addEventListener('click', () => {
-      fungiSel = b.dataset.ft;
-      syncFungiSeg(); updateKindFields();
-    }));
-  on('fSpecies', 'change', () => {
-    const latin = $('fSpecies').value;
-    const common = latin ? LATIN_TO_COMMON[latin] : '';
-    if (common && !commonName()) setCommonValue(common);
-  });
-  on('fCommon', 'change', onCommonPick);
-  on('fCommonOther', 'input', onCommonOtherInput);
-  on('fSpeciesType', 'input', onLatinTyped);
   on('fFollowup', 'change', updateFollowDateVisibility);
   on('locStatus', 'click', e => {
     if (e.target && e.target.closest('.locclear')) clearDraftLocation();
@@ -440,40 +407,23 @@ async function init() {
   on('btnPickPoint', 'click', () => choosePickMode('point'));
   on('btnPickArea', 'click', () => choosePickMode('area'));
   on('btnPickHedge', 'click', () => choosePickMode('line'));
-  document.querySelectorAll('#chipsMap [data-kind]').forEach(b =>
-    b.addEventListener('click', () => chooseCategory(b.dataset.kind)));
+  document.querySelectorAll('#chipsMap [data-f]').forEach(b =>
+    b.addEventListener('click', () => mapFilterTap(b.dataset.f)));
+  on('mapFollowChip', 'click', toggleFollowFilter);
   on('btnUndoVertex', 'click', undoVertex);
   on('btnClearShape', 'click', clearShape);
   on('btnPickDone', 'click', confirmPick);
   on('btnPickCancel', 'click', cancelPick);
-  on('btnEye', 'click', () => {
-    const pop = $('markerPop');
-    pop.hidden = !pop.hidden;
-    syncMarkerPop();
-  });
-  on('markerPop', 'click', e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    if (b.dataset.vis) {
-      markerVis[b.dataset.vis] = !markerVis[b.dataset.vis];
-      localStorage.setItem('farm-markervis', JSON.stringify(markerVis));
-      syncMarkerPop(); renderMapMarkers();
-    }
-  });
-  on('popAll', 'click', () => {
-    for (const k of KINDS) markerVis[k] = true;
-    localStorage.setItem('farm-markervis', JSON.stringify(markerVis));
-    syncMarkerPop(); renderMapMarkers();
-    toast('All marker types shown.');
-  });
-  on('popFollow', 'click', toggleFollowFilter);
+  /* hub cluster */
+  on('btnHub', 'click', openHub);
+  on('hubClose', 'click', closeHub);
+  on('hubAdd', 'click', () => { closeHub(); showTab('add'); });
+  on('hubList', 'click', () => { closeHub(); showTab('list'); });
+  on('hubCog', 'click', () => { closeHub(); showTab('settings'); });
+  on('hubCam', 'click', () => { closeHub(); identifyFromForm(); });
 
   /* Pl@ntNet wiring */
-  on('btnId', 'click', toggleIdButtons);
-  on('btnIdGallery', 'click', () => startIdentify('gallery'));
-  on('btnIdCam', 'click', () => startIdentify('camera'));
   on('fIdPhoto', 'change', onIdPhotoChosen);
-  on('fIdPhotoCam', 'change', onIdPhotoChosen);
 
   /* settings wiring */
   on('fTownland', 'change', onTownlandTyped);
@@ -503,9 +453,6 @@ async function init() {
       localStorage.setItem('farm-miniw', Math.max(20, +mwIn.value || DEFAULT_MINI_M));
     });
   }
-  const pgMap = { pgInv: 'inv', pgTree: 'tree', pgFungi: 'fungi',
-                  pgLichen: 'lichen', pgList: 'list' };
-  for (const [id] of Object.entries(pgMap)) on(id, 'change', saveHiddenPages);
 
   /* export wiring */
   on('btnCloud', 'click', saveToCloud);
@@ -519,7 +466,6 @@ async function init() {
   on('viewModal', 'click', e => { if (e.target === $('viewModal')) closeModal(); });
 
   loadMarkerVis();
-  loadHiddenPagesIntoBoxes();
 
   if ('serviceWorker' in navigator &&
       (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
@@ -530,9 +476,7 @@ async function init() {
   resetForm();
   updateChip();
   syncChips();
-  syncChooser();
-  syncMarkerPop();
-  applyHiddenPages();
+  syncFilterChips();
   updateCentreStatus();
 }
 document.addEventListener('DOMContentLoaded', () => {
@@ -559,6 +503,16 @@ function updateChip() {
 function onTownlandTyped() {
   localStorage.setItem('farm-townland', $('fTownland').value.trim());
   updateChip();
+}
+
+/* ---------- Hub button (v60) ---------- */
+function openHub() {
+  $('btnHub').hidden = true;
+  $('hubCluster').hidden = false;
+}
+function closeHub() {
+  $('hubCluster').hidden = true;
+  $('btnHub').hidden = false;
 }
 
 /* ---------- Default map view ---------- */
@@ -593,10 +547,6 @@ function updateCentreStatus() {
 function pickCentreOnMap() {
   showTab('map');
   setCentreMode = true;
-  pendingKind = null;
-  syncChooser();
-  $('chipsMap').hidden = true;
-  pickKind = null;
   setPickMode('point');
   $('pickPanel').hidden = false;
   syncPickButtons();
@@ -609,63 +559,8 @@ function clearDefaultCentre() {
   toast('Centre cleared — app default will be used.');
 }
 
-/* ---------- Hidden pages ---------- */
-function loadHiddenPagesIntoBoxes() {
-  const s = localStorage.getItem('farm-hidden-pages') || '';
-  const set = new Set(s.split(',').filter(Boolean));
-  if ($('pgInv')) $('pgInv').checked = !set.has('inv');
-  if ($('pgTree')) $('pgTree').checked = !set.has('tree');
-  if ($('pgFungi')) $('pgFungi').checked = !set.has('fungi');
-  if ($('pgLichen')) $('pgLichen').checked = !set.has('lichen');
-  if ($('pgList')) $('pgList').checked = !set.has('list');
-}
-function saveHiddenPages() {
-  const arr = [];
-  if ($('pgInv') && !$('pgInv').checked) arr.push('inv');
-  if ($('pgTree') && !$('pgTree').checked) arr.push('tree');
-  if ($('pgFungi') && !$('pgFungi').checked) arr.push('fungi');
-  if ($('pgLichen') && !$('pgLichen').checked) arr.push('lichen');
-  if ($('pgList') && !$('pgList').checked) arr.push('list');
-  localStorage.setItem('farm-hidden-pages', arr.join(','));
-  applyHiddenPages();
-}
-function hiddenPages() {
-  const s = localStorage.getItem('farm-hidden-pages') || '';
-  const set = new Set(s.split(',').filter(Boolean));
-  return { inv: set.has('inv'), tree: set.has('tree'),
-           fungi: set.has('fungi'), lichen: set.has('lichen'), list: set.has('list') };
-}
-function applyHiddenPages() {
-  const h = hiddenPages();
-  const tabHide = { inv: h.inv, tree: h.tree, fungi: h.fungi,
-                    lichen: h.lichen, list: h.list };
-  document.querySelectorAll('.tabbar button').forEach(b => {
-    if (b.dataset.tab in tabHide) b.hidden = tabHide[b.dataset.tab];
-  });
-  const kindHide = { invasive: h.inv, native: h.tree, nonnative: h.tree,
-                     wildflower: h.tree, fungi: h.fungi, mushroom: h.fungi,
-                     lichen: h.lichen };
-  document.querySelectorAll('#chipsMap [data-kind]').forEach(b => {
-    b.hidden = !!kindHide[b.dataset.kind];
-  });
-  document.querySelectorAll('#markerPop [data-vis]').forEach(b => {
-    b.hidden = !!kindHide[b.dataset.vis];
-  });
-  if (pendingKind && kindHide[pendingKind]) {
-    pendingKind = null; syncChooser();
-  }
-  if ((curTab === 'inv' && tabHide.inv) ||
-      (curTab === 'tree' && tabHide.tree) ||
-      (curTab === 'fungi' && tabHide.fungi) ||
-      (curTab === 'lichen' && tabHide.lichen) ||
-      (curTab === 'list' && tabHide.list)) {
-    showTab('map');
-  }
-}
-
 async function refresh() {
   records = await dbAll();
-  /* migration: old mushroom records get their own kind */
   for (const r of records) {
     let changed = false;
     const fixed = HEALTH_RENAME[r.health];
@@ -681,12 +576,10 @@ async function refresh() {
 }
 
 const TITLES = {
-  map: 'Field map', inv: 'Invasives', tree: 'Trees & plants',
-  fungi: 'Fungi', lichen: 'Lichen', list: 'Records', settings: 'Settings'
+  map: 'Field map', add: 'Add record', list: 'Records', settings: 'Settings'
 };
 const VIEW_OF = {
-  map: 'view-map', inv: 'view-log', tree: 'view-log',
-  fungi: 'view-log', lichen: 'view-log', list: 'view-list', settings: 'view-settings'
+  map: 'view-map', add: 'view-add', list: 'view-list', settings: 'view-settings'
 };
 let curTab = 'map';
 function showTab(name) {
@@ -697,13 +590,8 @@ function showTab(name) {
     document.querySelectorAll('.tabbar button').forEach(b =>
       b.classList.toggle('active', b.dataset.tab === name));
     $('hdrTitle').textContent = TITLES[name] || 'Rewilder';
-    const onLog = (name === 'inv' || name === 'tree' || name === 'fungi' || name === 'lichen');
-    document.body.classList.toggle('on-log', onLog);
-    $('saveFab').hidden = !onLog;
-    if (onLog) {
-      logPage = name;
-      updateKindFields();
-    }
+    $('saveFab').hidden = (name !== 'add');
+    if (name === 'add') refreshKindControls();
   } catch (err) { console.error('showTab:', err); }
   if (name === 'map') {
     try {
@@ -715,7 +603,7 @@ function showTab(name) {
       setTimeout(() => map.invalidateSize(), 60);
     } catch (err) { console.error('map init:', err); }
   }
-  if (name === 'inv' || name === 'tree' || name === 'fungi' || name === 'lichen') {
+  if (name === 'add') {
     setTimeout(() => {
       try { ensureLocPreview(); updateLocPreview(); }
       catch (err) { console.error('preview map:', err); }
@@ -723,24 +611,32 @@ function showTab(name) {
   }
 }
 
-/* ---------- Filters ---------- */
-function setKindFilter(k) {
-  fKind = k;
-  syncChips(); renderList();
+/* ---------- Map filter chips (v60: multi-tick) ---------- */
+function mapFilterTap(f) {
+  if (f === 'all') {
+    for (const k of KINDS) markerVis[k] = true;
+  } else {
+    markerVis[f] = !markerVis[f];
+    /* keep at least one visible; if none left, treat as All */
+    if (!KINDS.some(k => markerVis[k])) {
+      for (const k of KINDS) markerVis[k] = true;
+    }
+  }
+  localStorage.setItem('farm-markervis', JSON.stringify(markerVis));
+  syncFilterChips();
+  renderMapMarkers();
+}
+function syncFilterChips() {
+  document.querySelectorAll('#chipsMap [data-f]').forEach(b => {
+    const f = b.dataset.f;
+    const on = (f === 'all') ? KINDS.every(k => markerVis[k]) : !!markerVis[f];
+    b.classList.toggle('active', on);
+  });
+  $('mapFollowChip').classList.toggle('on', fFollowupOnly);
 }
 function toggleFollowFilter() {
   fFollowupOnly = !fFollowupOnly;
-  syncChips(); syncMarkerPop(); renderList(); renderMapMarkers();
-}
-function syncChips() {
-  document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
-    b.classList.toggle('active', b.dataset.kind === fKind));
-  $('btnFollowupFilter').classList.toggle('on', fFollowupOnly);
-}
-function syncMarkerPop() {
-  document.querySelectorAll('#markerPop [data-vis]').forEach(b =>
-    b.classList.toggle('on', !!markerVis[b.dataset.vis]));
-  $('popFollow').classList.toggle('on', fFollowupOnly);
+  syncFilterChips(); syncChips(); renderList(); renderMapMarkers();
 }
 function loadMarkerVis() {
   try {
@@ -749,70 +645,45 @@ function loadMarkerVis() {
   } catch {}
 }
 
-/* ---------- Category chooser ---------- */
-function chooseCategory(kind) {
-  pendingKind = (pendingKind === kind) ? null : kind;
-  syncChooser();
-  if (pendingKind) toast(`${(CAT_META[pendingKind] || { label: kind }).label} selected — now tap GPS or the map.`);
-  else toast('Category cleared.');
+/* ---------- Records page filters ---------- */
+function setKindFilter(k) {
+  fKind = k;
+  syncChips(); renderList();
 }
-function syncChooser() {
-  document.querySelectorAll('#chipsMap [data-kind]').forEach(b => {
-    const on = (b.dataset.kind === pendingKind);
-    b.classList.toggle('active', on);
-    if (on) {
-      const st = CAT_STYLE[b.dataset.kind] || CAT_STYLE.invasive;
-      b.style.background = st.fill;
-      b.style.borderColor = st.stroke;
-      b.style.color = '#1c2416';
-    } else {
-      b.style.background = '';
-      b.style.borderColor = '';
-      b.style.color = '';
-    }
-  });
+function syncChips() {
+  document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
+    b.classList.toggle('active', b.dataset.kind === fKind));
+  $('btnFollowupFilter').classList.toggle('on', fFollowupOnly);
 }
 
-/* ---------- Log pages & species panels ---------- */
-function currentKind() {
-  if (logPage === 'inv') return 'invasive';
-  if (logPage === 'tree') return treeKind;
-  if (logPage === 'lichen') return 'lichen';
-  return fungiSel === 'mushroom' ? 'mushroom' : 'fungi';
-}
-function pageForKind(kind) {
-  if (kind === 'native' || kind === 'nonnative' || kind === 'wildflower') return 'tree';
-  if (kind === 'fungi' || kind === 'mushroom') return 'fungi';
-  if (kind === 'lichen') return 'lichen';
-  return 'inv';
-}
-function routeKind(kind) {
-  logPage = pageForKind(kind);
-  if (logPage === 'tree') { treeKind = kind; syncTreeSeg(); }
-  if (logPage === 'fungi') {
-    fungiSel = kind === 'mushroom' ? 'mushroom' : 'fungi';
-    syncFungiSeg();
+/* ---------- Add page: category controls (v60) ---------- */
+function refreshKindControls() {
+  const kind = addKind;
+  document.querySelectorAll('#segKind button').forEach(x =>
+    x.classList.toggle('active', x.dataset.k === kind));
+  const isInv = kind === 'invasive';
+  const isNat = kind === 'native';
+  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
+
+  fillCommonSelect();
+  fillLatinSelect();
+
+  $('methodWrap').hidden = !isInv;
+  $('lichenWrap').hidden = kind !== 'lichen';
+  $('floweringWrap').hidden = isFung;
+  $('detailsHead').hidden = isFung;
+  $('checkgrid').style.display = isFung ? 'none' : '';
+  if (isFung) {
+    $('fFollowup').checked = false;
+    updateFollowDateVisibility();
   }
-  updateKindFields();
+  updatePhotoHint();
+  updateSizeVisibility();
 }
-function fillPlantSelect() {
-  const sel = $('fPlantSel');
-  sel.innerHTML = '';
+function fillMethod() {
+  const sel = $('fMethod');
   sel.append(new Option('Select', ''));
-  for (const c of INVASIVE_COMMONS) {
-    const latin = COMMON_TO_LATIN[c];
-    if (latin) sel.append(new Option(latin, latin));
-  }
-  sel.append(new Option('Other', PLANT_OTHER));
-}
-function fillSpecies() {
-  const sel = $('fSpecies');
-  sel.innerHTML = '';
-  sel.append(new Option('Select', ''));
-  for (const c of NATIVE_COMMONS) {
-    const latin = COMMON_TO_LATIN[c];
-    if (latin) sel.append(new Option(latin, latin));
-  }
+  for (const m of METHODS) sel.append(new Option(m, m));
 }
 function commonListFor(kind) {
   return kind === 'invasive' ? INVASIVE_COMMONS
@@ -821,27 +692,50 @@ function commonListFor(kind) {
     : kind === 'wildflower' ? WILDFLOWERS
     : kind === 'lichen' ? LICHEN_SUGGESTIONS : FUNGI_SUGGESTIONS;
 }
-function fillCommonList() {
+function latinListFor(kind) {
+  return kind === 'invasive' ? INVASIVE_LATINS
+    : kind === 'native' ? NATIVE_LATINS
+    : kind === 'nonnative' ? NONNATIVE_TREES
+    : kind === 'wildflower' ? WILDFLOWERS
+    : kind === 'lichen' ? LICHEN_SUGGESTIONS : FUNGI_SUGGESTIONS;
+}
+function fillCommonSelect() {
   const sel = $('fCommon');
   if (!sel) return;
-  const prev = sel.value;
+  const prev = commonName();
   sel.innerHTML = '';
   sel.append(new Option('Select', ''));
-  for (const s of commonListFor(currentKind())) sel.append(new Option(s, s));
+  for (const s of commonListFor(addKind)) sel.append(new Option(s, s));
   sel.append(new Option('Other…', COMMON_OTHER));
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
   syncCommonOtherVisibility();
 }
-function syncPlantOtherVisibility() {
-  $('plantOtherWrap').hidden = ($('fPlantSel').value !== PLANT_OTHER);
+function fillLatinSelect() {
+  const sel = $('fLatin');
+  if (!sel) return;
+  const prev = latinName();
+  sel.innerHTML = '';
+  sel.append(new Option('Select', ''));
+  for (const s of latinListFor(addKind)) sel.append(new Option(s, s));
+  sel.append(new Option('Other…', LATIN_OTHER));
+  if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+  syncLatinOtherVisibility();
 }
 function syncCommonOtherVisibility() {
   if ($('commonOtherWrap')) $('commonOtherWrap').hidden = ($('fCommon').value !== COMMON_OTHER);
+}
+function syncLatinOtherVisibility() {
+  if ($('latinOtherWrap')) $('latinOtherWrap').hidden = ($('fLatin').value !== LATIN_OTHER);
 }
 function commonName() {
   const sel = $('fCommon');
   if (!sel) return '';
   return sel.value === COMMON_OTHER ? $('fCommonOther').value.trim() : sel.value;
+}
+function latinName() {
+  const sel = $('fLatin');
+  if (!sel) return '';
+  return sel.value === LATIN_OTHER ? $('fLatinOther').value.trim() : sel.value;
 }
 function setCommonValue(name) {
   const sel = $('fCommon');
@@ -856,154 +750,46 @@ function setCommonValue(name) {
     syncCommonOtherVisibility();
   }
 }
-function currentPlant() {
-  return $('fPlantSel').value === PLANT_OTHER
-    ? $('fPlantOther').value.trim()
-    : $('fPlantSel').value;
-}
-function toLatin(name) {
-  if (!name) return name;
-  if (LATIN_TO_COMMON[name]) return name;
-  return COMMON_TO_LATIN_BY_KEY[normKey(name)] || name;
-}
-function setPlant(name) {
-  const latin = toLatin(name);
-  if (latin && LATIN_TO_COMMON[latin]) {
-    $('fPlantSel').value = latin;
-    $('fPlantOther').value = '';
-    $('plantOtherWrap').hidden = true;
-    if (!commonName()) setCommonValue(LATIN_TO_COMMON[latin]);
+function setLatinValue(name) {
+  const sel = $('fLatin');
+  if (!sel) return;
+  if (!name) { sel.value = ''; syncLatinOtherVisibility(); return; }
+  if ([...sel.options].some(o => o.value === name)) {
+    sel.value = name;
+    syncLatinOtherVisibility();
   } else {
-    $('fPlantSel').value = PLANT_OTHER;
-    $('fPlantOther').value = name || '';
-    $('plantOtherWrap').hidden = false;
+    sel.value = LATIN_OTHER;
+    $('fLatinOther').value = name;
+    syncLatinOtherVisibility();
   }
-  updateSizeVisibility();
 }
-function setSpeciesValue(name) {
-  const sel = $('fSpecies');
-  const latin = toLatin(name);
-  let opt = [...sel.options].find(o => o.value === latin);
-  if (!opt) { opt = new Option(latin, latin); sel.append(opt); }
-  sel.value = latin;
-  const common = LATIN_TO_COMMON[latin];
-  if (common && !commonName()) setCommonValue(common);
-}
-/* two-way fill: pick in Common dropdown -> species fills */
+/* two-way fill */
 function onCommonPick() {
   syncCommonOtherVisibility();
   const v = $('fCommon').value;
   if (!v || v === COMMON_OTHER) return;
-  const kind = currentKind();
   const latin = COMMON_TO_LATIN_BY_KEY[normKey(v)];
-  if (kind === 'invasive') {
-    if (latin) {
-      const sel = $('fPlantSel');
-      if ([...sel.options].some(o => o.value === latin)) {
-        sel.value = latin;
-        $('fPlantOther').value = '';
-        $('plantOtherWrap').hidden = true;
-      } else {
-        sel.value = PLANT_OTHER;
-        $('fPlantOther').value = latin;
-        $('plantOtherWrap').hidden = false;
-      }
-      updateSizeVisibility();
-      runInvasiveChecks(latin);
-    }
-  } else if (kind === 'native') {
-    if (latin) {
-      const sel = $('fSpecies');
-      if ([...sel.options].some(o => o.value === latin)) sel.value = latin;
-    }
-  } else {
-    /* no Latin table for this page — the common name doubles as the species entry */
-    if (!$('fSpeciesType').value.trim()) $('fSpeciesType').value = v;
-  }
+  if (latin) setLatinValue(latin);
+  else if (!$('fLatinOther').value.trim()) setLatinValue(v);
+  runInvasiveChecks(latin || v);
 }
-function onCommonOtherInput() {
-  const t = $('fCommonOther').value.trim();
-  if (!t) return;
-  /* typed a known common name? snap to the list entry */
-  const latin = COMMON_TO_LATIN_BY_KEY[normKey(t)];
-  if (latin && [...$('fCommon').options].some(o => o.value === t)) {
-    $('fCommon').value = t;
-    $('fCommonOther').value = '';
-    syncCommonOtherVisibility();
-    onCommonPick();
-  }
-}
-function onLatinTyped() {
-  const latin = $('fSpeciesType').value.trim();
-  const common = LATIN_TO_COMMON[latin];
+function onLatinPick() {
+  syncLatinOtherVisibility();
+  const v = $('fLatin').value;
+  if (!v || v === LATIN_OTHER) return;
+  const common = LATIN_TO_COMMON[v];
   if (common && !commonName()) setCommonValue(common);
-}
-function syncTreeSeg() {
-  document.querySelectorAll('#segTree button').forEach(x =>
-    x.classList.toggle('active', x.dataset.tk === treeKind));
-}
-function syncFungiSeg() {
-  document.querySelectorAll('#segFungi button').forEach(x =>
-    x.classList.toggle('active', x.dataset.ft === fungiSel));
-}
-function updateKindFields() {
-  const kind = currentKind();
-  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
-  $('panelInv').hidden = (logPage !== 'inv');
-  $('panelTree').hidden = (logPage !== 'tree');
-  $('panelFungi').hidden = (logPage !== 'fungi');
-  $('panelLichen').hidden = (logPage !== 'lichen');
-  const isInv = kind === 'invasive';
-  const isNat = kind === 'native';
-  $('speciesWrap').hidden = !isNat;
-  $('typeWrap').hidden = (isInv || isNat);
-  if (isNat) fillSpecies();
-  if (!isInv && !isNat) {
-    const list = commonListFor(kind);
-    const dl = $('speciesTypeList');
-    dl.innerHTML = '';
-    for (const s of list) dl.append(new Option(s, s));
-    $('typeLabel').textContent = 'Latin name';
-  }
-  if (isInv) syncPlantOtherVisibility();
-  fillCommonList();
-  updateMethodVisibility();
-  updateFloweringVisibility();
-  updateHealthVisibility();
-  updateSizeVisibility();
-  updatePhotoHint();
-  if ($('detailsHead')) $('detailsHead').hidden = isFung;
-  if ($('checkgrid')) $('checkgrid').hidden = isFung;
-  if (isFung) {
-    $('fFollowup').checked = false;
-    $('followDateWrap').hidden = true;
-    $('fFollowDate').value = '';
-  }
-}
-function updateMethodVisibility() { $('methodWrap').hidden = (currentKind() !== 'invasive'); }
-function updateFloweringVisibility() {
-  const k = currentKind();
-  $('floweringWrap').hidden = (k === 'fungi' || k === 'mushroom' || k === 'lichen');
-}
-function updateHealthVisibility() {
-  const k = currentKind();
-  $('healthWrap').hidden = (k === 'fungi' || k === 'mushroom' || k === 'lichen');
-  if (k === 'fungi' || k === 'mushroom' || k === 'lichen') { $('fHealth').value = ''; updateHealthOther(); }
-}
-function updateHealthOther() {
-  const isOther = ($('fHealth').value === 'Other');
-  $('healthOtherWrap').hidden = !isOther;
-  if (!isOther) $('fHealthOther').value = '';
+  runInvasiveChecks(v);
 }
 function updatePhotoHint() {
-  const k = currentKind();
+  const k = addKind;
   $('photoHint').hidden = !(k === 'fungi' || k === 'mushroom');
 }
 function sizeVisibleNow() {
-  const k = currentKind();
+  const k = addKind;
   if (k === 'native' || k === 'nonnative') return true;
   if (k === 'invasive') {
-    const p = currentPlant();
+    const p = latinName() || commonName();
     return p.startsWith('Rhododendron') || p.startsWith('Cherry laurel') ||
            p.startsWith('Prunus laurocerasus');
   }
@@ -1011,10 +797,14 @@ function sizeVisibleNow() {
 }
 function updateSizeVisibility() { $('sizeWrap').hidden = !sizeVisibleNow(); }
 function updateFollowDateVisibility() {
-  const k = currentKind();
-  const isFung = (k === 'fungi' || k === 'mushroom' || k === 'lichen');
+  const isFung = (addKind === 'fungi' || addKind === 'mushroom' || addKind === 'lichen');
   $('followDateWrap').hidden = isFung || !$('fFollowup').checked;
   if (isFung || !$('fFollowup').checked) $('fFollowDate').value = '';
+}
+function updateHealthOther() {
+  const isOther = ($('fHealth').value === 'Other');
+  $('healthOtherWrap').hidden = !isOther;
+  if (!isOther) $('fHealthOther').value = '';
 }
 
 /* ---------- Size / count / density ---------- */
@@ -1110,17 +900,17 @@ function updateLocPreview() {
   locLayer.clearLayers();
   let bounds = null;
   if (draftPoly && draftPoly.length >= 3) {
-    const st = CAT_STYLE[currentKind()] || CAT_STYLE.invasive;
+    const st = CAT_STYLE[addKind] || CAT_STYLE.invasive;
     L.polygon(draftPoly, { color: st.stroke, fillColor: st.fill, fillOpacity: 0.4, weight: 2 })
       .addTo(locLayer);
     bounds = L.latLngBounds(draftPoly.map(p => [p[0], p[1]]));
   } else if (draftLine && draftLine.length >= 2) {
-    const st = CAT_STYLE[currentKind()] || CAT_STYLE.invasive;
+    const st = CAT_STYLE[addKind] || CAT_STYLE.invasive;
     L.polyline(draftLine, { color: st.stroke, weight: 5, opacity: 0.85 }).addTo(locLayer);
     bounds = L.latLngBounds(draftLine.map(p => [p[0], p[1]]));
   } else if (draftLoc.lat != null) {
     const ll = L.latLng(draftLoc.lat, draftLoc.lon);
-    L.marker(ll, { icon: pinIcon(CAT_STYLE[currentKind()].stroke), interactive: false }).addTo(locLayer);
+    L.marker(ll, { icon: pinIcon(CAT_STYLE[addKind].stroke), interactive: false }).addTo(locLayer);
     const { mw } = viewWidths();
     bounds = ll.toBounds(mw);
   }
@@ -1159,6 +949,7 @@ function gpsForForm() {
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
 }
+/* map GPS button: drops a neutral pin and starts a point pick */
 function dropGPSOnMap() {
   if (!window.isSecureContext) { toast('GPS needs HTTPS.'); return; }
   if (!('geolocation' in navigator)) { toast('Location not supported.'); return; }
@@ -1171,20 +962,20 @@ function dropGPSOnMap() {
       const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
       const acc = Math.round(pos.coords.accuracy);
       if (setCentreMode) {
-        placePointMarker(ll, null, { acc, src: 'gps' });
+        placePointMarker(ll, { acc, src: 'gps' });
         toast(`Centre pin dropped (±${acc} m) — tap ✓ to save.`);
         return;
       }
       if (pickMode === 'point') {
-        placePointMarker(ll, pickKind, { acc, src: 'gps' });
+        placePointMarker(ll, { acc, src: 'gps' });
         toast(`Marker moved to fresh fix (±${acc} m).`);
         return;
       }
       if (pickMode) { toast('Switch to the point button or finish the drawing first.'); return; }
-      if (!pendingKind) { toast('First tap a category button at the top (e.g. Invasive).'); return; }
-      startPick(pendingKind, 'point', null);
-      placePointMarker(ll, pendingKind, { acc, src: 'gps' });
-      toast(`Pin dropped (±${acc} m) — tap ✓ to use, or Area/Hedge to draw.`);
+      setPickMode('point');
+      placePointMarker(ll, { acc, src: 'gps' });
+      map.setView(ll, Math.max(map.getZoom(), 16));
+      toast(`Pin dropped (±${acc} m) — tap ✓ to add a record here.`);
     },
     (err) => {
       locBusy = false;
@@ -1240,38 +1031,30 @@ function resizeImage(file, maxDim, quality) {
   });
 }
 
-/* v58: two-tier invasive check — curated high-impact list + GRIIS register */
+/* ---------- GRIIS two-tier checks (v58 logic, kept) ---------- */
 const GRIIS_DATASET = '278c9199-be97-4fd0-9c6c-6c46c4e2369e';
-/* High-impact invasive species in Ireland — edit this list freely.
-   Checked offline and instantly. */
 const HIGH_IMPACT_LATIN = [
-  /* Knotweeds & bindweeds */
   'Reynoutria japonica', 'Fallopia japonica', 'Polygonum cuspidatum',
   'Reynoutria sachalinensis', 'Fallopia sachalinensis',
   'Reynoutria bohemica', 'Fallopia bohemica',
   'Persicaria campanulata', 'Persicaria wallichii',
   'Fallopia baldschuanica',
-  /* Woody invaders */
   'Rhododendron ponticum', 'Prunus laurocerasus',
   'Acer pseudoplatanus', 'Ailanthus altissima',
   'Buddleja davidii', 'Clematis vitalba', 'Hippophae rhamnoides',
   'Rosa rugosa', 'Parthenocissus quinquefolia', 'Parthenocissus inserta',
-  /* Cotoneasters */
   'Cotoneaster simonsii', 'Cotoneaster horizontalis',
   'Cotoneaster integrifolius', 'Cotoneaster bullatus',
   'Cotoneaster lacteus', 'Cotoneaster watereri',
-  /* Wetland / riparian */
   'Impatiens glandulifera', 'Heracleum mantegazzianum',
   'Gunnera tinctoria', 'Gunnera manicata', 'Lysichiton americanus',
   'Petasites fragrans',
-  /* Aquatics */
   'Crassula helmsii', 'Hydrocotyle ranunculoides',
   'Myriophyllum aquaticum', 'Lagarosiphon major',
   'Elodea canadensis', 'Elodea nuttallii',
   'Lemna minuta', 'Azolla filiculoides',
   'Cabomba caroliniana',
   'Ludwigia grandiflora', 'Ludwigia peploides',
-  /* Garden escapes */
   'Crocosmia crocosmiiflora'
 ];
 const HIGH_IMPACT_KEYS =
@@ -1285,7 +1068,7 @@ async function checkGriis(latin) {
     return (d.count || 0) > 0;
   } catch { return false; }
 }
-function showInvasiveBanner(level) {  /* 'high' | 'reg' | null */
+function showInvasiveBanner(level) {
   const el = $('griisBanner');
   if (!el) return;
   el.classList.remove('high', 'reg');
@@ -1312,7 +1095,7 @@ function highImpactFor(latin) {
 }
 async function runInvasiveChecks(latin) {
   const high = highImpactFor(latin);
-  if (high) showInvasiveBanner('high');   /* red shows instantly, works offline */
+  if (high) showInvasiveBanner('high');
   const onReg = await checkGriis(latin);
   if (draftId) { draftId.griis = onReg; draftId.highImpact = high; }
   if (high) {
@@ -1325,14 +1108,11 @@ async function runInvasiveChecks(latin) {
   }
 }
 
-/* ---------- GBIF web-fill ---------- */
+/* ---------- GBIF web-fill (v52 logic + Irish name) ---------- */
 const GBIF_BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 async function webFill() {
-  const kind = currentKind();
-  let species = '';
-  if (kind === 'invasive') species = currentPlant();
-  else if (kind === 'native') species = $('fSpecies').value.trim();
-  else species = $('fSpeciesType').value.trim();
+  const kind = addKind;
+  const species = latinName();
   const commonIn = commonName();
   const queries = [];
   if (species) queries.push(species);
@@ -1372,7 +1152,6 @@ async function webFill() {
           normKey(x.canonicalName || '').includes(nq)) ||
         (s.results || []).find(x => vn(x).includes(nq));
       if (hit) {
-        /* backbone hits carry their own vernacular names — no extra fetch */
         const matches = (hit.vernacularNames || [])
           .filter(v => normKey(v.vernacularName) === nq);
         const rawVn = matches.find(v =>
@@ -1386,7 +1165,7 @@ async function webFill() {
     }
     if (!m) { toast(`No GBIF match found for “${queries[0]}”.`); return; }
 
-     /* v52: write the link FIRST — nothing below can block it */
+    /* link FIRST — nothing below can block it */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       const notes = $('fNotes').value;
@@ -1395,19 +1174,20 @@ async function webFill() {
       }
     }
 
-    /* only fetch the common name if the search didn't already give it */
+    /* common + Irish names from the species' vernacular list */
     let common = m.vernacular || '';
-    if (!common) {
-      try {
-        const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
-          '/vernacularNames').then(r => r.json());
-        const en = (v.results || []).filter(x =>
-          (x.language || '').toLowerCase() === 'en' && x.preferred !== false);
-        common = en.length ? en[0].vernacularName : '';
-      } catch {}
-    }
+    let irish = '';
+    try {
+      const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
+        '/vernacularNames').then(r => r.json());
+      const en = (v.results || []).filter(x =>
+        (x.language || '').toLowerCase() === 'en' && x.preferred !== false);
+      if (!common && en.length) common = en[0].vernacularName;
+      const ga = (v.results || []).filter(x =>
+        (x.language || '').toLowerCase().startsWith('ga'));
+      if (ga.length) irish = ga[0].vernacularName;
+    } catch {}
 
-    /* field filling is defensive — can never stop the link or the toast */
     try {
       draftId = {
         latin: m.canonicalName || queries[0],
@@ -1419,22 +1199,26 @@ async function webFill() {
         source: (draftId && draftId.source) || 'gbif',
         gbif: m.usageKey
       };
-      const latin = m.canonicalName || queries[0];
-      if (kind === 'invasive') setPlant(latin);
-      else if (kind === 'native') setSpeciesValue(latin);
-      else $('fSpeciesType').value = latin;
+      setLatinValue(m.canonicalName || queries[0]);
       if (!commonName() && common) setCommonValue(common);
+      if (!$('fIrish').value.trim() && irish) $('fIrish').value = irish;
     } catch (err) {
       console.warn('Rewilder webFill field error:', err);
     }
     runInvasiveChecks(m.canonicalName || queries[0]);
-    toast(`Filled from GBIF: ${m.canonicalName}${common ? ` (${common})` : ''}`);
+    toast(`Filled from GBIF: ${m.canonicalName}${common ? ` (${common})` : ''}` +
+          (irish ? ` · ${irish}` : ''));
   } catch {
     toast('Could not reach GBIF — check your connection.');
   } finally {
     btn.disabled = false;
     btn.textContent = oldLabel;
   }
+}
+
+/* ---------- Pl@ntNet identification ---------- */
+function plantnetKey() {
+  return (localStorage.getItem('farm-plantnet-key') || '').trim();
 }
 function identifyFromForm() {
   if (!plantnetKey()) {
@@ -1443,27 +1227,6 @@ function identifyFromForm() {
     return;
   }
   $('fIdPhoto').click();
-}
-
-/* ---------- Pl@ntNet identification ---------- */
-function plantnetKey() {
-  return (localStorage.getItem('farm-plantnet-key') || '').trim();
-}
-function toggleIdButtons() {
-  const g = $('btnIdGallery'), c = $('btnIdCam');
-  const show = g.hidden;
-  g.hidden = !show;
-  c.hidden = !show;
-}
-function startIdentify(source) {
-  if (!plantnetKey()) {
-    toast('Add your Pl@ntNet API key in Settings first.');
-    showTab('settings');
-    return;
-  }
-  toggleIdButtons();
-  if (source === 'camera') $('fIdPhotoCam').click();
-  else $('fIdPhoto').click();
 }
 async function onIdPhotoChosen(e) {
   const file = e.target.files && e.target.files[0];
@@ -1645,7 +1408,7 @@ function confirmFromCard(i) {
   idPickIdx = i;
   const kind = detectCategory(r);
   if (kind) {
-    toast(`Matched “${CAT_META[kind].label}” — opened that page. Not right? Cancel and choose.`);
+    toast(`Matched “${CAT_META[kind].label}” — category set. Not right? Cancel and choose.`);
     confirmIdentification(kind);
   } else {
     openIdCategoryStep();
@@ -1656,7 +1419,6 @@ function cancelIdentification() {
   idResults = [];
   idPickIdx = -1;
   closeModal();
-  showTab('map');
 }
 function openIdCategoryStep() {
   const r = idResults[idPickIdx];
@@ -1689,25 +1451,24 @@ function confirmIdentification(kind) {
   const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
   closeModal();
   resetForm();
- /* draftId must be set AFTER resetForm — resetForm clears it */
+  /* draftId must be set AFTER resetForm — resetForm clears it */
   draftId = {
     latin, latin_author: author, common, family,
     organ: idOrgan, score: r.score ?? null, source: 'plantnet',
     gbif: (r.gbif && r.gbif.id) || ''
   };
-  runInvasiveChecks(latin);
-  routeKind(kind);
-  if (kind === 'invasive') setPlant(latin);
-  else if (kind === 'native') setSpeciesValue(latin);
-  else $('fSpeciesType').value = latin;
-  if (common) setCommonValue(common);   /* Pl@ntNet's common name wins if given */
+  addKind = kind;
+  refreshKindControls();
+  setLatinValue(latin);
+  if (common) setCommonValue(common);
   const links = idLinks(r);
   if (links) $('fNotes').value = links;
   photos = [idPhoto];
   idPhoto = null;
   idResults = [];
   renderThumbs();
-  showTab(logPage);
+  runInvasiveChecks(latin);
+  showTab('add');
   gpsForForm();
   toast('Species filled in — check it, add details, then Save.');
 }
@@ -1740,25 +1501,25 @@ async function testPlantnetKey() {
 }
 
 /* ---------- Repeat last ---------- */
-function routeToRecord(r) {
-  routeKind(r.kind || 'invasive');
-  if (r.kind === 'invasive') setPlant(r.plant);
-  else if (r.kind === 'native') setSpeciesValue(r.plant);
-  else $('fSpeciesType').value = r.plant;
-}
 function repeatLast() {
   const last = [...records].sort((a, b) =>
     (b.datetime || '').localeCompare(a.datetime || ''))[0];
   if (!last) { toast('No previous record yet.'); return; }
   resetForm();
-  routeToRecord(last);
   draftId = last.latin ? {
     latin: last.latin, latin_author: last.latin_author || '',
     common: last.common || '', family: last.family || '',
     organ: last.id_organ || '', score: last.id_score ?? null,
-    source: last.id_source || '', gbif: last.gbif_id || ''
+    source: last.id_source || '', gbif: last.gbif_id || '',
+    griis: last.griis_invasive === true,
+    highImpact: last.griis_high_impact === true
   } : null;
+  addKind = last.kind || 'invasive';
+  refreshKindControls();
   setCommonValue(last.common || '');
+  setLatinValue(last.plant || '');
+  $('fIrish').value = last.irish_name || '';
+  showInvasiveBanner(last.griis_high_impact ? 'high' : (last.griis_invasive ? 'reg' : null));
   $('fGrowth').value = last.growth || '';
   $('fLichenColour').value = last.lichen_colour || '';
   $('fMethod').value = last.method || '';
@@ -1767,6 +1528,7 @@ function repeatLast() {
     $('fFlowering').checked = !!last.flowering;
     $('fHealth').value = last.health || '';
     updateHealthOther();
+    if (r_healthOther(last)) $('fHealthOther').value = last.healthOther || '';
   }
   setSize(last.size || '');
   $('fAmount').value = last.amount != null ? last.amount : '';
@@ -1783,27 +1545,17 @@ function repeatLast() {
   toast('Copied from your last record — getting fresh GPS…');
   gpsForForm();
 }
+function r_healthOther(last) { return last.health === 'Other'; }
 
 /* ---------- Save ---------- */
 async function saveRecord() {
-  const kind = currentKind();
+  const kind = addKind;
   const datetime = $('fDatetime').value;
-  let plant;
-  if (kind === 'invasive') {
-    const sel = $('fPlantSel').value;
-    plant = (sel && sel !== PLANT_OTHER)
-      ? (COMMON_TO_LATIN[sel] || sel)
-      : $('fPlantOther').value.trim();
-  } else if (kind === 'native') {
-    const sel = $('fSpecies').value;
-    plant = COMMON_TO_LATIN[sel] || sel;
-  } else {
-    plant = $('fSpeciesType').value.trim();
-  }
+  let plant = latinName();
   const commonForSave = commonName();
   if (!plant && commonForSave) plant = commonForSave;
   if (!plant) {
-    toast('Please enter a common or species name.');
+    toast('Please enter a common or Latin name.');
     return;
   }
   if (!datetime) { toast('Please set the date and time.'); return; }
@@ -1838,7 +1590,8 @@ async function saveRecord() {
     latin: existing.latin, latin_author: existing.latin_author,
     common: existing.common, family: existing.family,
     organ: existing.id_organ, score: existing.id_score, source: existing.id_source,
-    gbif: existing.gbif_id
+    gbif: existing.gbif_id, griis: existing.griis_invasive,
+    highImpact: existing.griis_high_impact
   } : null);
   const rec = {
     id: editingId || uid(),
@@ -1859,6 +1612,7 @@ async function saveRecord() {
     density: draftDensity || '',
     growth: kind === 'lichen' ? $('fGrowth').value : '',
     lichen_colour: kind === 'lichen' ? $('fLichenColour').value : '',
+    irish_name: $('fIrish').value.trim(),
     latin: (idSrc && idSrc.latin) || '',
     latin_author: (idSrc && idSrc.latin_author) || '',
     common: (commonForSave || (idSrc && idSrc.common) || ''),
@@ -1887,11 +1641,8 @@ async function saveRecord() {
   try {
     await dbPut(rec);
     toast('Saved on this device');
-    const stay = logPage;
     resetForm();
-    pendingKind = null;
     await refresh();
-    showTab(stay);
   } catch (err) {
     toast('Save failed: ' + err);
   }
@@ -1906,15 +1657,11 @@ function resetForm() {
   $('fDatetime').value = nowForInput();
   $('fGrowth').value = '';
   $('fLichenColour').value = '';
-  logPage = 'inv'; treeKind = 'native'; fungiSel = 'fungi';
-  syncTreeSeg(); syncFungiSeg();
-  $('fPlantSel').value = '';
-  $('fPlantOther').value = '';
-  $('plantOtherWrap').hidden = true;
-  $('fSpecies').value = '';
-  $('fSpeciesType').value = '';
+  $('fIrish').value = '';
+  addKind = 'invasive';
+  syncTreeSeg();
+  $('fLatinOther').value = '';
   $('fCommonOther').value = '';
-  showInvasiveBanner(null);
   $('fFollowDate').value = '';
   updateFollowDateVisibility();
   renderThumbs();
@@ -1927,9 +1674,13 @@ function resetForm() {
   setSize('');
   setCountType('approx');
   setDensity('');
-  updateKindFields();
-  setCommonValue('');
+  refreshKindControls();
+  showInvasiveBanner(null);
   showLocStatus();
+}
+function syncTreeSeg() {
+  document.querySelectorAll('#segKind button').forEach(x =>
+    x.classList.toggle('active', x.dataset.k === addKind));
 }
 
 /* ---------- List ---------- */
@@ -1942,7 +1693,7 @@ function filteredRecords() {
       if ((fKind === 'invasive' || fKind === 'wildflower' || fKind === 'lichen') && k !== fKind) return false;
       if (fFollowupOnly && !r.followup) return false;
       if (!fSearch) return true;
-      return `${r.plant} ${r.latin || ''} ${r.common || ''} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
+      return `${r.plant} ${r.latin || ''} ${r.common || ''} ${r.irish_name || ''} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
     })
     .sort((a, b) => (b.datetime || '').localeCompare(a.datetime || '') ||
                     (b.createdAt || '').localeCompare(a.createdAt || ''));
@@ -1993,14 +1744,15 @@ function renderList() {
   $('listCount').textContent = `${items.length} of ${records.length} record(s), newest first`;
   if (!items.length) {
     $('recordList').innerHTML =
-      '<p class="empty">No records match. Choose a category on the map, then tap GPS or the map to add an entry.</p>';
+      '<p class="empty">No records match. Use the + button on the map or the Add tab to add an entry.</p>';
     return;
   }
   $('recordList').innerHTML = items.map(r => {
     const k = r.kind || 'invasive';
     const methodTxt = r.method ? esc(r.method)
       : (k !== 'invasive' ? esc(kindLabel(r)) : '—');
-    const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant);
+    const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant) +
+      (r.irish_name ? ` <small>(${esc(r.irish_name)})</small>` : '');
     return `
     <div class="rec" data-id="${r.id}">
       <div class="rec-main" data-act="view">
@@ -2072,6 +1824,7 @@ function viewRecord(id) {
     <h3>${title} ${kindBadge(r)} ${floweringBadge(r)} ${flagBadges(r)}</h3>
     <table class="detail">
       <tr><th>Date &amp; time</th><td>${esc(fmtDT(r.datetime))}</td></tr>
+      ${r.irish_name ? `<tr><th>Irish name</th><td>${esc(r.irish_name)}</td></tr>` : ''}
       <tr><th>Identification</th><td>${idText(r)}</td></tr>
       ${kind === 'lichen' ? `<tr><th>Growth form</th><td>${esc(r.growth || '—')}</td></tr>
       <tr><th>Colour</th><td>${esc(r.lichen_colour || '—')}</td></tr>` : ''}
@@ -2111,7 +1864,6 @@ function editRecord(id) {
   resetForm();
   editingId = r.id;
   closeModal();
-  routeToRecord(r);
   draftId = r.latin ? {
     latin: r.latin, latin_author: r.latin_author || '',
     common: r.common || '', family: r.family || '',
@@ -2120,6 +1872,8 @@ function editRecord(id) {
     griis: r.griis_invasive === true,
     highImpact: r.griis_high_impact === true
   } : null;
+  addKind = r.kind || 'invasive';
+  refreshKindControls();
   let dtv = r.datetime || '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dtv)) {
     const n = new Date();
@@ -2127,6 +1881,8 @@ function editRecord(id) {
   }
   $('fDatetime').value = dtv.slice(0, 16);
   setCommonValue(r.common || '');
+  setLatinValue(r.plant || '');
+  $('fIrish').value = r.irish_name || '';
   showInvasiveBanner(r.griis_high_impact ? 'high' : (r.griis_invasive ? 'reg' : null));
   $('fGrowth').value = r.growth || '';
   $('fLichenColour').value = r.lichen_colour || '';
@@ -2159,7 +1915,7 @@ function editRecord(id) {
     src: draftPoly ? 'area' : draftLine ? 'line' : (r.locSrc || (r.lat != null ? 'map' : 'none'))
   };
   showLocStatus();
-  showTab(logPage);
+  showTab('add');
 }
 
 async function deleteRecord(id) {
@@ -2212,19 +1968,19 @@ function toggleBase() {
 }
 function onMapClick(e) {
   if (setCentreMode) {
-    placePointMarker(e.latlng, null, null);
+    placePointMarker(e.latlng, null);
     toast('Centre pin placed — tap ✓ to save it as the default, or ✕ to cancel.');
     return;
   }
   if (pickMode) {
-    if (pickMode === 'point') placePointMarker(e.latlng, pickKind, null);
+    if (pickMode === 'point') placePointMarker(e.latlng, null);
     else addVertex(e.latlng);
     return;
   }
-  if (!pendingKind) { toast('First tap a category button at the top (e.g. Invasive).'); return; }
-  startPick(pendingKind, 'point', null);
-  placePointMarker(e.latlng, pendingKind, null);
-  toast('Pin placed — tap ✓ to use, or the Area/Hedge buttons to draw.');
+  /* v60: any map tap drops a neutral pin and opens the confirm bar */
+  setPickMode('point');
+  placePointMarker(e.latlng, null);
+  toast('Pin placed — tap ✓ to add a record here.');
 }
 function styleFor(r) {
   const s = CAT_STYLE[r.kind || 'invasive'];
@@ -2263,20 +2019,15 @@ function renderMapMarkers() {
 /* ---------- Pick session ---------- */
 function pickOnMap() {
   setCentreMode = false;
-  pendingKind = currentKind();
-  syncChooser();
   showTab('map');
   pickOrigin = 'form';
   let mode = 'point';
   if (draftPoly && draftPoly.length >= 3) mode = 'area';
   else if (draftLine && draftLine.length >= 2) mode = 'line';
-  startPick(pendingKind, mode, true);
+  startPick(mode, true);
 }
-function startPick(kind, mode, fromDraft) {
-  pickKind = kind;
+function startPick(mode, fromDraft) {
   pickMode = mode;
-  if (pickOrigin !== 'form') pickOrigin = 'map';
-  $('chipsMap').hidden = true;
   setPickMode(mode);
   if (fromDraft) {
     if (draftPoly && draftPoly.length >= 3) {
@@ -2288,7 +2039,7 @@ function startPick(kind, mode, fromDraft) {
       map.fitBounds(L.latLngBounds(draftLine.map(p => [p[0], p[1]])).pad(0.3));
       showPickBar();
     } else if (draftLoc.lat != null) {
-      placePointMarker(L.latLng(draftLoc.lat, draftLoc.lon), kind,
+      placePointMarker(L.latLng(draftLoc.lat, draftLoc.lon),
         { acc: draftLoc.acc, src: draftLoc.src });
       map.setView([draftLoc.lat, draftLoc.lon], Math.max(map.getZoom(), 16));
     }
@@ -2299,9 +2050,8 @@ function choosePickMode(mode) {
   if (setCentreMode) { toast('Pick-centre mode: place one pin, then tap ✓.'); return; }
   if (pickMode === mode) return;
   if (pickMode) { setPickMode(mode); return; }
-  if (!pendingKind) { toast('First tap a category button at the top (e.g. Invasive).'); return; }
   pickOrigin = 'map';
-  startPick(pendingKind, mode, false);
+  startPick(mode, false);
   toast(pickMode === 'point'
     ? 'Tap the map or GPS to place the pin.'
     : `Tap the map for each ${mode === 'area' ? 'corner' : 'bend'}.`);
@@ -2323,19 +2073,17 @@ function syncPickButtons() {
   }
 }
 function showPickBar() { $('pickPanel').hidden = false; }
-function placePointMarker(latlng, kind, fix) {
+function placePointMarker(latlng, fix) {
   const acc = fix && fix.acc != null ? fix.acc : null;
   const src = fix && fix.src ? fix.src : 'map';
-  const icon = pinIcon(kind ? (CAT_STYLE[kind] || CAT_STYLE.invasive).stroke : PIN_BLUE);
+  const icon = pinIcon(PIN_BLUE);
   if (!pickMarker) {
     pickMarker = L.marker(latlng, { draggable: true, icon }).addTo(map);
     pickMarker.on('dragend', () => {
       pickMarker._src = 'map'; pickMarker._acc = null;
-      if (pickKind && !setCentreMode) pickMarker.setIcon(icon);
     });
   } else {
     pickMarker.setLatLng(latlng);
-    pickMarker.setIcon(icon);
   }
   pickMarker._src = src;
   pickMarker._acc = acc;
@@ -2397,7 +2145,6 @@ function endPickSessionUI() {
   pickMode = null;
   setCentreMode = false;
   $('pickPanel').hidden = true;
-  $('chipsMap').hidden = false;
   clearTempPick();
   syncPickButtons();
 }
@@ -2413,7 +2160,7 @@ function confirmPick() {
     showTab('settings');
     return;
   }
-  const kind = pickKind || currentKind();
+  const kind = addKind;
   if (pickMode === 'area') {
     const coords = vertexMarkers.map(m => m.getLatLng());
     if (coords.length < 3) { toast('Tap at least 3 corners to make an area.'); return; }
@@ -2453,16 +2200,12 @@ function confirmPick() {
     setDraftLoc(p.lat, p.lng, pickMarker._acc ?? null, pickMarker._src || 'map');
   }
   endPickSessionUI();
-  pendingKind = null;
-  syncChooser();
-  pickOrigin = 'map';
-  routeKind(kind);
-  showTab(logPage);
+  showTab('add');
 }
 function cancelPick() {
   const wasForm = (pickOrigin === 'form');
   endPickSessionUI();
-  if (wasForm) showTab(logPage);
+  if (wasForm) showTab('add');
 }
 
 /* ---------- Compass puck ---------- */
@@ -2563,7 +2306,8 @@ function featureProps(r) {
     fungi_type: r.fungi_type || '',
     plant: r.plant, datetime: r.datetime, method: r.method,
     latin: r.latin || '', latin_author: r.latin_author || '',
-    common_name: r.common || '', family: r.family || '',
+    common_name: r.common || '', irish_name: r.irish_name || '',
+    family: r.family || '',
     id_organ: r.id_organ || '',
     id_score: (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : null,
     id_source: r.id_source || '',
@@ -2632,7 +2376,8 @@ const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 function exportCSV() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
   const head = ['id', 'kind', 'fungi_type', 'plant',
-    'latin', 'latin_author', 'common_name', 'family', 'id_organ', 'id_score', 'id_source',
+    'latin', 'latin_author', 'common_name', 'irish_name', 'family',
+    'id_organ', 'id_score', 'id_source',
     'gbif_id', 'griis_invasive', 'griis_high_impact', 'growth_form', 'lichen_colour',
     'datetime', 'method', 'flowering',
     'health', 'health_other', 'size',
@@ -2643,10 +2388,10 @@ function exportCSV() {
     'created_at', 'updated_at'];
   const rows = records.map(r => [
     r.id, r.kind || 'invasive', r.fungi_type || '', r.plant,
-    r.latin || '', r.latin_author || '', r.common || '', r.family || '',
+    r.latin || '', r.latin_author || '', r.common || '', r.irish_name || '', r.family || '',
     r.id_organ || '', (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : '',
     r.id_source || '',
-        r.gbif_id || '', r.griis_invasive ? 'yes' : 'no', r.griis_high_impact ? 'yes' : 'no',
+    r.gbif_id || '', r.griis_invasive ? 'yes' : 'no', r.griis_high_impact ? 'yes' : 'no',
     r.growth || '', r.lichen_colour || '',
     r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
