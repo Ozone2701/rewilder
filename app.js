@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v56)
+   Rewilder — app.js (v57)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v51: Common name is a real dropdown (works like the species one) with
@@ -8,7 +8,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v56'; // shown in Settings — set by this file
+const APP_VERSION = 'v57'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -1239,6 +1239,22 @@ function resizeImage(file, maxDim, quality) {
   });
 }
 
+/* v57: GRIIS Ireland invasive-species register check */
+const GRIIS_DATASET = '278c9199-be97-4fd0-9c6c-6c46c4e2369e';
+async function checkGriis(latin) {
+  if (!latin) return false;
+  try {
+    const d = await fetch('https://api.gbif.org/v1/species/search?q=' +
+      encodeURIComponent(latin) + '&datasetKey=' + GRIIS_DATASET + '&limit=1')
+      .then(r => r.json());
+    return (d.count || 0) > 0;
+  } catch { return false; }
+}
+function showGriisBanner(flag) {
+  const el = $('griisBanner');
+  if (el) el.hidden = !flag;
+}
+
 /* ---------- GBIF web-fill ---------- */
 const GBIF_BACKBONE = 'd7dddbf4-2cf0-4f39-9b2a-bb099caae36c';
 async function webFill() {
@@ -1299,6 +1315,15 @@ async function webFill() {
       }
     }
     if (!m) { toast(`No GBIF match found for “${queries[0]}”.`); return; }
+
+     /* v57: GRIIS Ireland invasive-register check (fire-and-forget) */
+    const griisName = m.canonicalName || queries[0];
+    checkGriis(griisName).then(flag => {
+      draftId = draftId || {};
+      draftId.griis = flag;
+      showGriisBanner(flag);
+      if (flag) toast('⚠ On the Irish invasive species register (GRIIS).', 4000);
+    });
 
     /* v52: write the link FIRST — nothing below can block it */
     if (m.usageKey) {
@@ -1602,12 +1627,16 @@ function confirmIdentification(kind) {
   const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
   closeModal();
   resetForm();
-  /* draftId must be set AFTER resetForm — resetForm clears it */
+ /* draftId must be set AFTER resetForm — resetForm clears it */
   draftId = {
     latin, latin_author: author, common, family,
     organ: idOrgan, score: r.score ?? null, source: 'plantnet',
     gbif: (r.gbif && r.gbif.id) || ''
   };
+  checkGriis(latin).then(flag => {
+    if (draftId) { draftId.griis = flag; showGriisBanner(flag); }
+    if (flag) toast('⚠ On the Irish invasive species register (GRIIS).', 4000);
+  });
   routeKind(kind);
   if (kind === 'invasive') setPlant(latin);
   else if (kind === 'native') setSpeciesValue(latin);
@@ -1779,6 +1808,7 @@ async function saveRecord() {
     id_score: (idSrc && idSrc.score != null) ? idSrc.score : null,
     id_source: (idSrc && idSrc.source) || '',
     gbif_id: (idSrc && idSrc.gbif) || (existing ? existing.gbif_id : '') || '',
+    griis_invasive: !!(idSrc && idSrc.griis),
     lat, lon,
     acc: (usePoly || useLine) ? null : draftLoc.acc,
     locSrc,
@@ -1824,6 +1854,7 @@ function resetForm() {
   $('fSpecies').value = '';
   $('fSpeciesType').value = '';
   $('fCommonOther').value = '';
+  showGriisBanner(false);
   $('fFollowDate').value = '';
   updateFollowDateVisibility();
   renderThumbs();
@@ -1984,6 +2015,8 @@ function viewRecord(id) {
       <tr><th>Identification</th><td>${idText(r)}</td></tr>
       ${kind === 'lichen' ? `<tr><th>Growth form</th><td>${esc(r.growth || '—')}</td></tr>
       <tr><th>Colour</th><td>${esc(r.lichen_colour || '—')}</td></tr>` : ''}
+      ${r.griis_invasive ? '<tr><th style="color:var(--danger)">Invasive register</th>' +
+        '<td style="color:var(--danger);font-weight:700">Yes — GRIIS Ireland</td></tr>' : ''}
       <tr><th>GBIF</th><td>${r.gbif_id
         ? `${esc(r.gbif_id)} · ${linkify('https://www.gbif.org/species/' + r.gbif_id)}`
         : '—'}</td></tr>
@@ -2019,7 +2052,8 @@ function editRecord(id) {
     latin: r.latin, latin_author: r.latin_author || '',
     common: r.common || '', family: r.family || '',
     organ: r.id_organ || '', score: r.id_score ?? null,
-    source: r.id_source || '', gbif: r.gbif_id || ''
+    source: r.id_source || '', gbif: r.gbif_id || '',
+    griis: r.griis_invasive === true
   } : null;
   let dtv = r.datetime || '';
   if (/^\d{4}-\d{2}-\d{2}$/.test(dtv)) {
@@ -2028,6 +2062,7 @@ function editRecord(id) {
   }
   $('fDatetime').value = dtv.slice(0, 16);
   setCommonValue(r.common || '');
+  showGriisBanner(r.griis_invasive === true);
   $('fGrowth').value = r.growth || '';
   $('fLichenColour').value = r.lichen_colour || '';
   $('fMethod').value = r.method || '';
@@ -2468,6 +2503,7 @@ function featureProps(r) {
     id_score: (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : null,
     id_source: r.id_source || '',
     gbif_id: r.gbif_id || '',
+    griis_invasive: !!r.griis_invasive,
     growth_form: r.growth || '',
     lichen_colour: r.lichen_colour || '',
     flowering: !!r.flowering,
@@ -2531,7 +2567,7 @@ function exportCSV() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
   const head = ['id', 'kind', 'fungi_type', 'plant',
     'latin', 'latin_author', 'common_name', 'family', 'id_organ', 'id_score', 'id_source',
-    'gbif_id', 'growth_form', 'lichen_colour',
+    'gbif_id', 'griis_invasive', 'growth_form', 'lichen_colour',
     'datetime', 'method', 'flowering',
     'health', 'health_other', 'size',
     'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
@@ -2544,7 +2580,7 @@ function exportCSV() {
     r.latin || '', r.latin_author || '', r.common || '', r.family || '',
     r.id_organ || '', (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : '',
     r.id_source || '',
-    r.gbif_id || '', r.growth || '', r.lichen_colour || '',
+    r.gbif_id || '', r.griis_invasive ? 'yes' : 'no', r.growth || '', r.lichen_colour || '',
     r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
     r.health || '', (r.healthOther || r.health_other || ''), r.size || '',
