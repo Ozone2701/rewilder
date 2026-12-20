@@ -125,9 +125,7 @@
         <svg viewBox="0 0 24 24" class="i btnico"><polyline points="1 4 1 10 7 10"/><path d="M3.5 15a9 9 0 1 0 2-9.5L1 10"/></svg>
         Repeat last entry
       </button>
-      <p class="hint">Copies previously entered information. Fresh date/time and a new GPS
-      position will be added. Photos are never copied — notes only if “Keep notes” is ticked.</p>
-
+      
       <!-- order per page: Category (where present) > Common name > Species > Fill -->
       <div id="panelTree" hidden>
         <label>Category</label>
@@ -155,17 +153,17 @@
       </div>
 
       <div id="panelInv">
-        <label for="fPlantSel">Invasive Plant (Latin name)</label>
+        <label for="fPlantSel">Latin name</label>
         <select id="fPlantSel"></select>
         <div id="plantOtherWrap" hidden>
-          <label for="fPlantOther">Other invasive plants</label>
+          <label for="fPlantOther">Other (Latin name)</label>
           <input id="fPlantOther" list="plantList" placeholder="Start typing…" autocomplete="off">
           <datalist id="plantList"></datalist>
         </div>
       </div>
 
       <div id="speciesWrap" hidden>
-        <label for="fSpecies">Choose species (Latin name)</label>
+        <label for="fSpecies">Latin name</label>
         <select id="fSpecies"></select>
       </div>
 
@@ -175,10 +173,8 @@
         <datalist id="speciesTypeList"></datalist>
       </div>
 
+      <button id="btnIdPhotoForm" type="button" class="btn">Identify with a photo (Pl@ntNet)</button>
       <button id="btnWebFill" type="button" class="btn">Fill details from web (GBIF)</button>
-      <p id="webFillStatus" class="hint" style="margin-top:2px"></p>
-      <p class="hint">Looks up the species name above on GBIF — scientific or common
-      name both work — and fills the other fields. Needs internet.</p>
 
       <div id="panelLichen" hidden>
         <label for="fGrowth">Growth form</label>
@@ -227,9 +223,7 @@
           </button>
         </div>
       </div>
-      <p class="hint">A location is required. Use GPS outdoors (allow when the browser asks),
-      or Edit pin to place a point, draw an area, or trace a hedge line on the map.</p>
-
+      
       <h3 class="plain-h" id="detailsHead">Details</h3>
 
       <div id="methodWrap">
