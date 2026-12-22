@@ -2111,7 +2111,6 @@ function setPickMode(m) {
   /* pick cluster replaces the hub cluster while picking */
   $('hubCluster').hidden = true;
   $('pickHub').hidden = false;
-  $('pickPanel').hidden = false;
 }
 function syncPickButtons() {
   const states = { point: 'btnPickPoint', area: 'btnPickArea', line: 'btnPickHedge' };
@@ -2197,7 +2196,6 @@ function clearTempPick() {
 function endPickSessionUI() {
   pickMode = null;
   setCentreMode = false;
-  $('pickPanel').hidden = true;
   $('pickHub').hidden = true;
   $('hubCluster').hidden = false;
   clearTempPick();
