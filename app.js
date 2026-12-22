@@ -1296,10 +1296,11 @@ async function webFill(quiet) {
     /* link FIRST — nothing below can block it */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
-      const notes = $('fNotes').value;
-      if (!notes.includes(link)) {
-        $('fNotes').value = notes ? notes.replace(/\s*$/, '') + '\n' + link : link;
-      }
+      let lines = $('fNotes').value.split('\n')
+        .map(s => s.trim())
+        .filter(s => s && !/^https?:\/\/www\.gbif\.org\/species\/\d+\/?$/.test(s));
+      if (!lines.includes(link)) lines.push(link);
+      $('fNotes').value = lines.join('\n');
     }
 
     /* common + Irish names (Irish = ga or gle) */
