@@ -760,7 +760,6 @@ function syncFilterChips() {
   $('mapFollowChip').classList.toggle('on', mapKinds.has('follow'));
   $('mapInvasiveChip').classList.toggle('on', mapKinds.has('invasive'));
 }
-}
 function toggleFollowFilter() {
   fFollowupOnly = !fFollowupOnly;
   syncFilterChips(); syncChips(); renderList(); renderMapMarkers();
