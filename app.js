@@ -212,7 +212,7 @@ const CAT_STYLE = {
   lichen:   { stroke: '#4e8f8b', fill: '#bfe0de' }
 };
 const KINDS = Object.keys(CAT_META);
-const FOLLOWUP_STROKE = '#d84315';
+const FOLLOWUP_STROKE = '#1565c0';
 const MAX_PHOTOS = 4;
 const COMMON_OTHER = '__commonOther__';
 const LATIN_OTHER = '__latinOther__';
