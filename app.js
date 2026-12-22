@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v71)
+   Rewilder — app.js (v73)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v71'; // shown in Settings — set by this file
+const APP_VERSION = 'v73'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -1659,6 +1659,7 @@ function repeatLast() {
   $('fRemoved').checked = !!last.removed;
   $('fFirewood').checked = !!last.firewood;
   $('fPlanted').checked = !!last.planted;
+  $('fFelled').checked = !!last.felled;
   if ($('fKeepNotes').checked) $('fNotes').value = last.notes || '';
   toast('Copied from your last record — getting fresh GPS…');
   gpsForForm();
@@ -1749,6 +1750,7 @@ async function saveRecord() {
     removed: $('fRemoved').checked,
     firewood: $('fFirewood').checked,
     planted: $('fPlanted').checked,
+    felled: $('fFelled').checked,
     photos: photos.slice(0, MAX_PHOTOS),
     createdAt: existing ? existing.createdAt : new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -1839,6 +1841,7 @@ function flagBadges(r) {
   if (r.removed) out += '<span class="badge removed">Removed</span>';
   if (r.firewood) out += '<span class="badge fire">Fire-wood</span>';
   if (r.planted) out += '<span class="badge planted">Planted</span>';
+  if (r.felled) out += '<span class="badge felled">Felled</span>';
   return out;
 }
 function invasiveBadge(r) {
@@ -2026,6 +2029,7 @@ function flagText(r) {
   if (r.removed) f.push('Removed');
   if (r.firewood) f.push('Fire-wood');
   if (r.planted) f.push('Planted');
+  if (r.felled) f.push('Felled');
   return f.length ? esc(f.join(', ')) : '—';
 }
 function healthText(r) {
@@ -2158,6 +2162,7 @@ function editRecord(id) {
   $('fRemoved').checked = !!r.removed;
   $('fFirewood').checked = !!r.firewood;
   $('fPlanted').checked = !!r.planted;
+  $('fFelled').checked = !!r.felled;
   photos = (r.photos || (r.photo ? [r.photo] : [])).slice(0, MAX_PHOTOS);
   renderThumbs();
   draftPoly = Array.isArray(r.poly) && r.poly.length >= 3 ? r.poly.map(p => [p[0], p[1]]) : null;
@@ -2595,6 +2600,7 @@ function featureProps(r) {
     removed: !!r.removed,
     firewood: !!r.firewood,
     planted: !!r.planted,
+    felled: !!r.felled,
     accuracy_m: r.acc ?? null, location_source: r.locSrc || '',
     centroid_lat: r.lat, centroid_lon: r.lon,
     notes: r.notes,
@@ -2638,7 +2644,7 @@ const CSV_HEAD = ['id', 'kind', 'fungi_type', 'plant',
   'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
   'latitude', 'longitude', 'accuracy_m', 'location_source',
   'has_poly', 'has_line',
-  'followup_needed', 'followup_date', 'removed', 'firewood', 'planted', 'photos_n', 'notes',
+  'followup_needed', 'followup_date', 'removed', 'firewood', 'planted', 'felled', 'photos_n', 'notes',
   'created_at', 'updated_at'];
 function csvRow(r) {
   return [
@@ -2662,6 +2668,7 @@ function csvRow(r) {
     r.line && r.line.length >= 2 ? 'yes' : 'no',
     r.followup ? 'yes' : 'no', r.followDate || '',
     r.removed ? 'yes' : 'no', r.firewood ? 'yes' : 'no', r.planted ? 'yes' : 'no',
+    r.felled ? 'yes' : 'no',
     (r.photos || (r.photo ? [r.photo] : [])).length,
     r.notes, r.createdAt, r.updatedAt
   ].map(csvCell).join(',');
