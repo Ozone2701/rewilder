@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v66)
+   Rewilder — app.js (v67)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v63: categories Trees/Plants/Fungi/Mushroom/Lichen; auto-category
@@ -13,7 +13,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v66'; // shown in Settings — set by this file
+const APP_VERSION = 'v67'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -405,6 +405,8 @@ let mapFilledAmount = false;
 let draftSize = '', draftDensity = '', draftCountType = 'approx';
 let addKind = 'trees';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
+let mapKinds = new Set();
+let fInvasiveOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let locMap = null, locLayer = null;
 let pickMode = null;
@@ -488,6 +490,7 @@ async function init() {
   document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
     b.addEventListener('click', () => setKindFilter(b.dataset.kind)));
   on('btnFollowupFilter', 'click', toggleFollowFilter);
+  on('btnInvasiveFilter', 'click', toggleInvasiveFilter);
   on('fSearch', 'input', e => { fSearch = e.target.value.toLowerCase(); renderList(); });
   on('recordList', 'click', onListClick);
 
@@ -500,6 +503,7 @@ async function init() {
   document.querySelectorAll('#chipsMap [data-f]').forEach(b =>
     b.addEventListener('click', () => mapFilterTap(b.dataset.f)));
   on('mapFollowChip', 'click', toggleFollowFilter);
+  on('mapInvasiveChip', 'click', toggleInvasiveFilter);
   on('btnUndoVertex', 'click', undoVertex);
   on('btnClearShape', 'click', clearShape);
   on('btnPickDone', 'click', confirmPick);
@@ -739,18 +743,21 @@ function scrollAddPage() {
 
 /* ---------- Map filter chips (show-only + follow-up) ---------- */
 function mapFilterTap(f) {
-  if (f === 'all') {
-    fKind = 'all';
-  } else {
-    fKind = (fKind === f) ? 'all' : f;
-  }
+  if (f === 'all') mapKinds.clear();
+  else if (mapKinds.has(f)) mapKinds.delete(f);
+  else mapKinds.add(f);
   syncFilterChips();
   renderMapMarkers();
 }
+function toggleInvasiveFilter() {
+  fInvasiveOnly = !fInvasiveOnly;
+  syncFilterChips(); syncChips(); renderList(); renderMapMarkers();
+}
 function syncFilterChips() {
   document.querySelectorAll('#chipsMap [data-f]').forEach(b =>
-    b.classList.toggle('active', b.dataset.f === fKind));
+    b.classList.toggle('active', b.dataset.f === 'all' ? mapKinds.size === 0 : mapKinds.has(b.dataset.f)));
   $('mapFollowChip').classList.toggle('on', fFollowupOnly);
+  $('mapInvasiveChip').classList.toggle('on', fInvasiveOnly);
 }
 function toggleFollowFilter() {
   fFollowupOnly = !fFollowupOnly;
@@ -763,13 +770,20 @@ function loadMarkerVis() {
 
 /* ---------- Records page filters ---------- */
 function setKindFilter(k) {
-  fKind = k;
+  if (k === 'all') fKind = 'all';
+  else if (fKind === 'all') fKind = k;
+  else if (fKind.split(',').includes(k)) {
+    const rest = fKind.split(',').filter(x => x !== k);
+    fKind = rest.length ? rest.join(',') : 'all';
+  } else fKind = fKind + ',' + k;
   syncChips(); renderList();
 }
 function syncChips() {
+  const on = fKind.split(',');
   document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
-    b.classList.toggle('active', b.dataset.kind === fKind));
+    b.classList.toggle('active', b.dataset.kind === 'all' ? fKind === 'all' : on.includes(b.dataset.kind)));
   $('btnFollowupFilter').classList.toggle('on', fFollowupOnly);
+  $('btnInvasiveFilter').classList.toggle('on', fInvasiveOnly);
 }
 
 /* ---------- Add page: category controls ---------- */
@@ -1649,6 +1663,7 @@ function repeatLast() {
   if (last.followup) $('fFollowDate').value = last.followDate || '';
   $('fRemoved').checked = !!last.removed;
   $('fFirewood').checked = !!last.firewood;
+  $('fPlanted').checked = !!last.planted;
   if ($('fKeepNotes').checked) $('fNotes').value = last.notes || '';
   toast('Copied from your last record — getting fresh GPS…');
   gpsForForm();
@@ -1738,6 +1753,7 @@ async function saveRecord() {
     followDate: $('fFollowup').checked ? ($('fFollowDate').value || '') : '',
     removed: $('fRemoved').checked,
     firewood: $('fFirewood').checked,
+    planted: $('fPlanted').checked,
     photos: photos.slice(0, MAX_PHOTOS),
     createdAt: existing ? existing.createdAt : new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -1792,8 +1808,9 @@ function filteredRecords() {
   return records
     .filter(r => {
       const k = r.kind || 'plants';
-      if (fKind !== 'all' && k !== fKind) return false;
+      if (fKind !== 'all' && !fKind.split(',').includes(k)) return false;
       if (fFollowupOnly && !r.followup) return false;
+      if (fInvasiveOnly && !isHighImpact(r)) return false;
       if (!fSearch) return true;
       return `${r.plant} ${r.latin || ''} ${r.common || ''} ${r.irish_name || ''} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
     })
@@ -1820,11 +1837,15 @@ function flagBadges(r) {
   }
   if (r.removed) out += '<span class="badge removed">Removed</span>';
   if (r.firewood) out += '<span class="badge fire">Fire-wood</span>';
+  if (r.planted) out += '<span class="badge planted">Planted</span>';
   return out;
 }
 /* v65: invasive flag on record cards — strongest label only */
+function isHighImpact(r) {
+  return (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
+}
 function invasiveBadge(r) {
-  const hi = (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
+  const hi = isHighImpact(r);
   const intro = (r.griis_introduced ?? r.griis_invasive) === true;
   if (hi) return '<span class="badge inv-high">High impact invasive</span>';
   if (intro) return '<span class="badge inv-reg">Introduced</span>';
@@ -1894,7 +1915,8 @@ function flagText(r) {
   if (r.followup) f.push(r.followDate ? `Follow-up (${fmtDT(r.followDate)})` : 'Follow-up');
   if (r.removed) f.push('Removed');
   if (r.firewood) f.push('Fire-wood');
-  return f.length ? esc(f.join(', ')) : '—';
+  if (r.planted) f.push('Planted');
+  return f.length
 }
 function healthText(r) {
   if (!r.health) return '—';
@@ -2013,6 +2035,7 @@ function editRecord(id) {
   if (r.followup) $('fFollowDate').value = r.followDate || '';
   $('fRemoved').checked = !!r.removed;
   $('fFirewood').checked = !!r.firewood;
+  $('fPlanted').checked = !!r.planted;
   photos = (r.photos || (r.photo ? [r.photo] : [])).slice(0, MAX_PHOTOS);
   renderThumbs();
   draftPoly = Array.isArray(r.poly) && r.poly.length >= 3 ? r.poly.map(p => [p[0], p[1]]) : null;
@@ -2099,8 +2122,9 @@ function renderMapMarkers() {
   const withLoc = records.filter(r => r.lat != null && r.lon != null);
   for (const r of withLoc) {
     const k = r.kind || 'plants';
-    if (fKind !== 'all' && fKind !== 'follow' && k !== fKind) continue;
+    if (mapKinds.size && !mapKinds.has(k)) continue;
     if (fFollowupOnly && !r.followup) continue;
+    if (fInvasiveOnly && !isHighImpact(r)) continue;
     const st = styleFor(r);
     const open = () => { if (!pickMode) viewRecord(r.id); };
     if (r.poly && r.poly.length >= 3) {
@@ -2439,6 +2463,7 @@ function featureProps(r) {
     followup_date: r.followDate || '',
     removed: !!r.removed,
     firewood: !!r.firewood,
+    planted: !!r.planted,
     accuracy_m: r.acc ?? null, location_source: r.locSrc || '',
     centroid_lat: r.lat, centroid_lon: r.lon,
     notes: r.notes,
@@ -2495,7 +2520,7 @@ function exportCSV() {
     'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
     'latitude', 'longitude', 'accuracy_m', 'location_source',
     'has_poly', 'has_line',
-    'followup_needed', 'followup_date', 'removed', 'firewood', 'photos_n', 'notes',
+    'followup_needed', 'followup_date', 'removed', 'firewood', 'planted', 'photos_n', 'notes',
     'created_at', 'updated_at'];
   const rows = records.map(r => [
     r.id, r.kind || 'plants', r.fungi_type || '', r.plant,
@@ -2515,7 +2540,7 @@ function exportCSV() {
     r.poly && r.poly.length >= 3 ? 'yes' : 'no',
     r.line && r.line.length >= 2 ? 'yes' : 'no',
     r.followup ? 'yes' : 'no', r.followDate || '',
-    r.removed ? 'yes' : 'no', r.firewood ? 'yes' : 'no',
+    r.removed ? 'yes' : 'no', r.firewood ? 'yes' : 'no', r.planted ? 'yes' : 'no',
     (r.photos || (r.photo ? [r.photo] : [])).length,
     r.notes, r.createdAt, r.updatedAt
   ].map(csvCell).join(','));
