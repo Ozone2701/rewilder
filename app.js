@@ -33,10 +33,10 @@ const INVASIVE_COMMONS = [
   'Lesser knotweed', 'Japanese knotweed'
 ];
 const NATIVE_COMMONS = [
-  'Alder', 'Alder buckthorn', 'Ash', 'Aspen', 'Bird cherry', 'Blackthorn',
-  'Crab apple', 'Downy birch', 'Elder', 'Goat willow', 'Grey willow',
-  'Hawthorn', 'Hazel', 'Holly', 'Juniper', 'Pedunculate oak',
-  'Purging buckthorn', 'Rowan', "Scot's pine", 'Sessile oak',
+  'Alder', 'Ash', 'Aspen', 'Bird cherry', 'Blackthorn',
+  'Crab apple', 'Downy birch', 'Elder', 'Eared willow', 'Goat willow',
+  'Grey willow', 'White willow', 'Hawthorn', 'Hazel', 'Holly',
+  'Juniper', 'Pedunculate oak', 'Rowan', "Scot's pine", 'Sessile oak',
   'Silver birch', 'Spindle', 'Strawberry tree', 'Wych elm', 'Whitebeam',
   'Wild cherry', 'Yew', 'Guelder rose'
 ];
@@ -71,7 +71,6 @@ const COMMON_TO_LATIN = {
   'Japanese knotweed': 'Reynoutria japonica',
   /* native trees */
   'Alder': 'Alnus glutinosa',
-  'Alder buckthorn': 'Frangula alnus',
   'Ash': 'Fraxinus excelsior',
   'Aspen': 'Populus tremula',
   'Bird cherry': 'Prunus padus',
@@ -81,12 +80,13 @@ const COMMON_TO_LATIN = {
   'Elder': 'Sambucus nigra',
   'Goat willow': 'Salix caprea',
   'Grey willow': 'Salix cinerea',
+  'Eared willow': 'Salix aurita',
+  'White willow': 'Salix alba',
   'Hawthorn': 'Crataegus monogyna',
   'Hazel': 'Corylus avellana',
   'Holly': 'Ilex aquifolium',
   'Juniper': 'Juniperus communis',
   'Pedunculate oak': 'Quercus robur',
-  'Purging buckthorn': 'Rhamnus cathartica',
   'Rowan': 'Sorbus aucuparia',
   "Scot's pine": 'Pinus sylvestris',
   'Sessile oak': 'Quercus petraea',
@@ -94,7 +94,7 @@ const COMMON_TO_LATIN = {
   'Spindle': 'Euonymus europaeus',
   'Strawberry tree': 'Arbutus unedo',
   'Wych elm': 'Ulmus glabra',
-  'Whitebeam': 'Sorbus aria',
+  'Whitebeam': 'Sorbus hibernica',
   'Wild cherry': 'Prunus avium',
   'Yew': 'Taxus baccata',
   'Guelder rose': 'Viburnum opulus',
@@ -121,7 +121,7 @@ const COMMON_TO_LATIN = {
   'Lesser celandine': 'Ficaria verna',
   'Marsh marigold': 'Caltha palustris',
   'Cuckooflower': 'Cardamine pratensis',
-  'Meadowsweet': 'Filendula ulmaria'.replace('Filendula', 'Filipendula'),
+  'Meadowsweet': 'Filipendula ulmaria',
   'Foxglove': 'Digitalis purpurea',
   'Red campion': 'Silene dioica',
   'Herb Robert': 'Geranium robertianum',
@@ -164,36 +164,36 @@ for (const [c, l] of Object.entries(COMMON_TO_LATIN)) COMMON_TO_LATIN_BY_KEY[nor
    tap "Fill details from web (GBIF)" online and the verified name is
    fetched and saved with the record. Edit freely. */
 const IRISH_NAMES = {
+  /* Verified against Wikipedia "Native trees of Ireland" */
   'Alnus glutinosa': 'Fearnóg',
-  'Frangula alnus': '',
-  'Fraxinus excelsior': 'Fuinseog',
-  'Populus tremula': 'Poibleogán',
-  'Prunus padus': '',
+  'Fraxinus excelsior': 'Fuinseóg',
+  'Populus tremula': 'Crann Creathach',
+  'Prunus padus': 'Donnroisc',
   'Prunus spinosa': 'Draighean',
-  'Malus sylvestris': 'Crann úll fiáin',
-  'Betula pubescens': 'Beith chlúmhach',
+  'Malus sylvestris': 'Crann Fia-úll',
+  'Betula pubescens': 'Beith Chlúmhach',
   'Sambucus nigra': 'Tromán',
-  'Salix caprea': '',
-  'Salix cinerea': 'Saileach liath',
-  'Crataegus monogyna': 'Sceach gheal',
+  'Salix caprea': 'Saileach',
+  'Salix cinerea': 'Saileach',
+  'Salix aurita': 'Saileach',
+  'Salix alba': 'Saileach',
+  'Crataegus monogyna': 'Sceach Gheal',
   'Corylus avellana': 'Coll',
   'Ilex aquifolium': 'Cuileann',
-  'Juniperus communis': '',
-  'Quercus robur': 'Dair ghalbhálach',
-  'Rhamnus cathartica': 'Paide',
+  'Juniperus communis': 'Aiteal',
+  'Quercus robur': 'Dair Ghallda',
   'Sorbus aucuparia': 'Caorthann',
-  'Pinus sylvestris': 'Giúis na hAlban',
-  'Quercus petraea': 'Dair ghaelach',
-  'Betula pendula': 'Beith bhán',
+  'Pinus sylvestris': 'An Giúis',
+  'Quercus petraea': 'Dair Ghaelach',
+  'Betula pendula': 'Beith Gheal',
   'Euonymus europaeus': 'Feoras',
   'Arbutus unedo': 'Caithne',
-  'Ulmus glabra': 'Leamhán sléibhe',
-  'Sorbus aria': 'Fionncholl',
-  'Prunus avium': 'Silín fiáin',
+  'Ulmus glabra': 'Leamhán Sléibhe',
+  'Sorbus hibernica': 'Fionncholl',
+  'Prunus avium': 'Gean',
   'Taxus baccata': 'Iúr',
-  'Viburnum opulus': 'Caor chon'
+  'Viburnum opulus': 'Caorchon'
 };
-
 /* ---------- Categories (v63) ---------- */
 const CAT_META = {
   trees:    { label: 'Tree' },
@@ -771,15 +771,15 @@ function refreshKindControls() {
   updatePhotoHint();
   updateSizeVisibility();
 }
+const METHODS = [
+  'Stem injection (Saw)', 'Stem injection (drill)',
+  'Stem injection (hatchet)', 'Hand-pulled', 'Foliar spray'
+];
 function fillMethod() {
   const sel = $('fMethod');
   sel.append(new Option('Select', ''));
   for (const m of METHODS) sel.append(new Option(m, m));
 }
-const METHODS = [
-  'Stem injection (Saw)', 'Stem injection (drill)',
-  'Stem injection (hatchet)', 'Hand-pulled', 'Foliar spray'
-];
 function commonListFor(kind) {
   if (kind === 'trees') return [...NATIVE_COMMONS, ...NONNATIVE_COMMONS];
   if (kind === 'plants') return [...INVASIVE_COMMONS, ...WILDFLOWERS];
