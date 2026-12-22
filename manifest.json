@@ -1,0 +1,14 @@
+{
+  "name": "Rewilder",
+  "short_name": "Rewilder",
+  "description": "Field logger for conservation work — trees, plants, fungi and lichen.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f1e8",
+  "theme_color": "#2f4a33",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
