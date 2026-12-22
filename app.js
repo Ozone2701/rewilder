@@ -775,6 +775,7 @@ const METHODS = [
   'Stem injection (Saw)', 'Stem injection (drill)',
   'Stem injection (hatchet)', 'Hand-pulled', 'Foliar spray'
 ];
+const UNITS = ['m²', 'acre', 'ha', 'm of hedge'];
 function fillMethod() {
   const sel = $('fMethod');
   sel.append(new Option('Select', ''));
