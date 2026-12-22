@@ -8,7 +8,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Rewilder">
 <meta name="color-scheme" content="light dark">
-<link rel="icon" href="data:,">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.json">
 <title>Rewilder</title>
 <script>
 (function(){
@@ -140,7 +141,11 @@
         <label for="fCommon">Common name</label>
         <select id="fCommon"></select>
         <div id="commonOtherWrap" hidden>
-          <input id="fCommonOther" placeholder="Type the common name…" autocomplete="off">
+          <div class="other-inline">
+            <input id="fCommonOther" placeholder="Type the common name…" autocomplete="off" list="commonList">
+            <datalist id="commonList"></datalist>
+            <button type="button" id="btnCommonBack" class="other-back" aria-label="Back to the list">✕</button>
+          </div>
         </div>
       </div>
 
@@ -153,7 +158,10 @@
         <label for="fLatin">Latin name</label>
         <select id="fLatin"></select>
         <div id="latinOtherWrap" hidden>
-          <input id="fLatinOther" list="latinList" placeholder="Start typing…" autocomplete="off">
+          <div class="other-inline">
+            <input id="fLatinOther" list="latinList" placeholder="Start typing…" autocomplete="off">
+            <button type="button" id="btnLatinBack" class="other-back" aria-label="Back to the list">✕</button>
+          </div>
           <datalist id="latinList"></datalist>
         </div>
       </div>
