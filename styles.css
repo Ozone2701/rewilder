@@ -585,3 +585,7 @@ table.detail td { padding: 7px 0; }
 .griis-banner.high { border: 2px solid var(--danger); color: var(--danger); }
 .griis-banner.reg { border: 2px solid #b8860b; color: #b8860b; }
 html[data-theme="dark"] .griis-banner.reg { border-color: #e6c25a; color: #e6c25a; }
+/* v67: native tree banner + badge */
+.griis-banner.native { border: 2px solid #2f5a35; color: #2f5a35; background: #e6f2e3; }
+html[data-theme="dark"] .griis-banner.native { border-color: #8fd19a; color: #8fd19a; background: #1f3324; }
+.badge.native-tree { background: #dcecd8; color: #2f5a35; }
