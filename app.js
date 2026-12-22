@@ -859,29 +859,41 @@ function setLatinValue(name) {
 }
 function fillIrishFor(latin) {
   const irish = IRISH_NAMES[latin];
-  if (irish && !$('fIrish').value.trim()) $('fIrish').value = irish;
+  if (irish) $('fIrish').value = irish;
+}
+function setIrishValue(name) {          /* v64: fill or clear */
+  $('fIrish').value = name || '';
 }
 /* two-way fill + auto-category */
 function onCommonPick() {
   syncCommonOtherVisibility();
   const v = $('fCommon').value;
-  if (!v || v === COMMON_OTHER) return;
-  const latin = COMMON_TO_LATIN_BY_KEY[normKey(v)];
+  const latin = (v && v !== COMMON_OTHER)
+    ? COMMON_TO_LATIN_BY_KEY[normKey(v)] : '';
+  /* v64: the other boxes always follow — select the match, else clear */
+  setLatinValue(latin || '');
+  draftId = null;           /* old GBIF details belong to the previous species */
   if (latin) {
-    setLatinValue(latin);
-    fillIrishFor(latin);
+    setIrishValue(IRISH_NAMES[latin] || '');
     runInvasiveChecks(latin);
+  } else {
+    setIrishValue('');
   }
   autoSwitchKind(latin || v);
 }
 function onLatinPick() {
   syncLatinOtherVisibility();
   const v = $('fLatin').value;
-  if (!v || v === LATIN_OTHER) return;
-  const common = LATIN_TO_COMMON[v];
-  if (common && !commonName()) setCommonValue(common);
-  fillIrishFor(v);
-  runInvasiveChecks(v);
+  const common = (v && v !== LATIN_OTHER) ? (LATIN_TO_COMMON[v] || '') : '';
+  /* v64: common + Irish always follow the Latin selection */
+  setCommonValue(common);
+  draftId = null;
+  if (v && v !== LATIN_OTHER) {
+    setIrishValue(IRISH_NAMES[v] || '');
+    runInvasiveChecks(v);
+  } else {
+    setIrishValue('');
+  }
   autoSwitchKind(v);
 }
 function autoSwitchKind(name) {
@@ -1179,7 +1191,8 @@ async function runInvasiveChecks(latin) {
   const high = highImpactFor(latin);
   if (high) showInvasiveBanner('high');
   const onReg = await checkGriis(latin);
-  if (draftId) { draftId.griis = onReg; draftId.highImpact = high; }
+  draftId = draftId || {};
+  draftId.griis = onReg; draftId.highImpact = high;
   if (high) {
     if (onReg) toast('⚠ High-impact invasive — also on the GRIIS register.', 4000);
   } else if (onReg) {
@@ -1231,15 +1244,18 @@ async function webFill(quiet) {
         plants.find(x => x.rank === 'SPECIES' &&
           normKey(x.canonicalName || '').includes(nq)) ||
         (s.results || []).find(x => vn(x).includes(nq));
-      if (hit) {
-        const matches = (hit.vernacularNames || [])
-          .filter(v => normKey(v.vernacularName) === nq);
+            if (hit) {
+        const vns = hit.vernacularNames || [];
+        const matches = vns.filter(v => normKey(v.vernacularName) === nq);
         const rawVn = matches.find(v =>
           (v.language || '').toLowerCase().startsWith('en')) || matches[0];
+        const ir = vns.find(v =>
+          ['ga', 'gle'].includes((v.language || '').toLowerCase()));
         m = { usageKey: hit.usageKey,
               canonicalName: hit.canonicalName || hit.scientificName,
               family: hit.family || '',
-              vernacular: rawVn ? rawVn.vernacularName : '' };
+              vernacular: rawVn ? rawVn.vernacularName : '',
+              irish: ir ? ir.vernacularName : '' };
         break;
       }
     }
@@ -1256,7 +1272,7 @@ async function webFill(quiet) {
 
     /* common + Irish names (Irish = ga or gle) */
     let common = m.vernacular || '';
-    let irish = '';
+    let irish = m.irish || '';
     try {
       const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
         '/vernacularNames?limit=500').then(r => r.json());
