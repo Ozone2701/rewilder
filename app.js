@@ -1904,11 +1904,9 @@ function viewRecord(id) {
       ${kind === 'lichen' ? `<tr><th>Growth form</th><td>${esc(r.growth || '—')}</td></tr>
       <tr><th>Colour</th><td>${esc(r.lichen_colour || '—')}</td></tr>` : ''}
       ${(hi || intro) ?
-        `<tr><th style="color:var(--danger)">Invasive flags</th>` +
+        `<tr><th style="color:var(--danger)">Invasive flag</th>` +
         `<td style="color:var(--danger);font-weight:700">` +
-        `${hi ? 'griis_high_impact_invasive' : ''}` +
-        `${hi && intro ? ' · ' : ''}` +
-        `${intro ? 'griis_introduced' : ''}</td></tr>` : ''}
+        `${hi ? 'griis_high_impact_invasive' : 'griis_introduced'}</td></tr>` : ''}
       <tr><th>GBIF</th><td>${r.gbif_id
         ? `${esc(r.gbif_id)} · ${linkify('https://www.gbif.org/species/' + r.gbif_id)}`
         : '—'}</td></tr>
