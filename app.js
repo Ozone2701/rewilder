@@ -1,19 +1,15 @@
 /* =====================================================================
-   Rewilder — app.js (v68)
+   Rewilder — app.js (v71)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
-   v63: categories Trees/Plants/Fungi/Mushroom/Lichen; auto-category
-   cross-reference; Irish names (hardcoded natives + GBIF); pick cluster
-   mirrors hub cluster; Repeat on the floating bar; centre-on-location
-   in the hub; GIS naming; simpler key test.
-   v65: GPS fires when Add opens and after Save; Add page scrolls to the
-   measure box when an area/hedge is attached; invasive badges on record
-   cards; plain-language invasive label on the record sheet; one-time
-   backfill of the high-impact flag.
+   v71: sharing — share selected records as a Rewilder file, CSV or
+   map links; records received from someone else are marked "Shared";
+   "Your name" in Settings; Shared filter chip; own-backup choice on
+   restore. Also removes a stray brace and two unused functions.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v68'; // shown in Settings — set by this file
+const APP_VERSION = 'v71'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -106,7 +102,7 @@ const COMMON_TO_LATIN = {
   'Horse chestnut': 'Aesculus hippocastanum',
   'Turkey oak': 'Quercus cerris',
   'Lawson cypress': 'Chamaecyparis lawsoniana',
-  'Leyland cypress': 'Cupressus leylandii',
+  'Leyland cypress': 'Cupressocyparis leylandii',
   'Sitka spruce': 'Picea sitchensis',
   'Lodgepole pine': 'Pinus contorta',
   'Douglas fir': 'Pseudotsuga menziesii',
@@ -163,12 +159,8 @@ const normKey = (s) => String(s || '').trim().toLowerCase();
 const COMMON_TO_LATIN_BY_KEY = {};
 for (const [c, l] of Object.entries(COMMON_TO_LATIN)) COMMON_TO_LATIN_BY_KEY[normKey(c)] = l;
 
-/* ---------- Irish names — the 28 native trees ----------
-   Blank entries: no verified Irish name available when this was written —
-   tap "Fill details from web (GBIF)" online and the verified name is
-   fetched and saved with the record. Edit freely. */
+/* ---------- Irish names — the 28 native trees ---------- */
 const IRISH_NAMES = {
-  /* Verified against Wikipedia "Native trees of Ireland" */
   'Alnus glutinosa': 'Fearnóg',
   'Fraxinus excelsior': 'Fuinseóg',
   'Populus tremula': 'Crann Creathach',
@@ -198,7 +190,7 @@ const IRISH_NAMES = {
   'Taxus baccata': 'Iúr',
   'Viburnum opulus': 'Caorchon'
 };
-/* ---------- Categories (v63) ---------- */
+/* ---------- Categories ---------- */
 const CAT_META = {
   trees:    { label: 'Tree' },
   plants:   { label: 'Plant' },
@@ -322,6 +314,28 @@ function download(filename, text, mime) {
   document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 3000);
 }
+async function shareOrDownload(filename, text, mime, title) {
+  if (navigator.canShare && navigator.share) {
+    try {
+      const file = new File([text], filename, { type: mime });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title });
+        return true;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return true;
+    }
+  }
+  download(filename, text, mime);
+  return false;
+}
+async function shareText(text, title) {
+  if (navigator.share) {
+    try { await navigator.share({ text, title }); return true; }
+    catch (err) { if (err && err.name === 'AbortError') return true; }
+  }
+  return false;
+}
 function geodesicArea(latlngs) {
   const R = 6378137, rad = Math.PI / 180;
   let area = 0;
@@ -404,10 +418,9 @@ let drawn = null;
 let mapFilledAmount = false;
 let draftSize = '', draftDensity = '', draftCountType = 'approx';
 let addKind = 'trees';
-let fSearch = '', fKind = 'all', fFollowupOnly = false;
+let fSearch = '';
 let mapKinds = new Set();
 let listKinds = new Set();
-let fInvasiveOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let locMap = null, locLayer = null;
 let pickMode = null;
@@ -415,11 +428,14 @@ let pickOrigin = 'map';
 let setCentreMode = false;
 let mapInitialised = false;
 let locBusy = false;
-let markerVis = { trees: true, plants: true, fungi: true, mushroom: true, lichen: true };
 let headingOn = false, headingVal = null, followHeading = false;
 let geoWatchId = null, puckMarker = null;
 let idPhoto = null, idResults = [], idPickIdx = -1, idOrgan = 'leaf';
 let draftId = null;
+let markerTapAt = 0;
+let selectMode = false;
+let selIds = new Set();
+let pendingImport = null;
 
 /* ---------- Init ---------- */
 async function init() {
@@ -487,13 +503,24 @@ async function init() {
   document.querySelectorAll('#segDensity button').forEach(b =>
     b.addEventListener('click', () => setDensity(b.dataset.density)));
 
-  /* records page filters */
+  /* records page filters + selection */
   document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
     b.addEventListener('click', () => listFilterTap(b.dataset.kind)));
   on('btnFollowupFilter', 'click', () => listFilterTap('follow'));
   on('btnInvasiveFilter', 'click', () => listFilterTap('invasive'));
+  on('btnSharedFilter', 'click', () => listFilterTap('shared'));
   on('fSearch', 'input', e => { fSearch = e.target.value.toLowerCase(); renderList(); });
   on('recordList', 'click', onListClick);
+  on('recordList', 'change', e => {
+    const box = e.target.closest('input[data-sel]');
+    if (!box) return;
+    if (box.checked) selIds.add(box.dataset.sel);
+    else selIds.delete(box.dataset.sel);
+    syncSelBar();
+  });
+  on('btnSelectToggle', 'click', toggleSelectMode);
+  on('btnSelectAll', 'click', selectAllVisible);
+  on('btnShareSel', 'click', openShareMenu);
 
   /* map wiring */
   on('btnBase', 'click', toggleBase);
@@ -505,6 +532,7 @@ async function init() {
     b.addEventListener('click', () => mapFilterTap(b.dataset.f)));
   on('mapFollowChip', 'click', () => mapFilterTap('follow'));
   on('mapInvasiveChip', 'click', () => mapFilterTap('invasive'));
+  on('mapSharedChip', 'click', () => mapFilterTap('shared'));
   on('btnUndoVertex', 'click', undoVertex);
   on('btnClearShape', 'click', clearShape);
   on('btnPickDone', 'click', confirmPick);
@@ -512,7 +540,6 @@ async function init() {
   /* hub cluster */
   on('hubCam', 'click', () => { identifyFromForm(); });
   on('hubList', 'click', () => showTab('list'));
-  /* v65: opening Add from + captures GPS automatically */
   on('hubAdd', 'click', () => { showTab('add'); gpsForForm(); });
   on('hubCog', 'click', () => showTab('settings'));
   on('hubCentre', 'click', centreOnLocation);
@@ -527,6 +554,14 @@ async function init() {
 
   /* settings wiring */
   on('fTownland', 'change', onTownlandTyped);
+  const nameIn = $('fUserName');
+  if (nameIn) {
+    nameIn.value = localStorage.getItem('farm-username') || '';
+    nameIn.addEventListener('change', () => {
+      localStorage.setItem('farm-username', nameIn.value.trim());
+      toast('Name saved on this device.');
+    });
+  }
   on('hdrChip', 'click', () => showTab('settings'));
   on('btnSetCentre', 'click', pickCentreOnMap);
   on('btnClearCentre', 'click', clearDefaultCentre);
@@ -562,8 +597,6 @@ async function init() {
 
   on('viewModal', 'click', e => { if (e.target === $('viewModal')) closeModal(); });
 
-  loadMarkerVis();
-
   if ('serviceWorker' in navigator &&
       (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
@@ -574,6 +607,7 @@ async function init() {
   updateChip();
   syncFilterChips();
   updateCentreStatus();
+  syncSelBar();
 }
 document.addEventListener('DOMContentLoaded', () => {
   init().catch(err => {
@@ -599,6 +633,9 @@ function updateChip() {
 function onTownlandTyped() {
   localStorage.setItem('farm-townland', $('fTownland').value.trim());
   updateChip();
+}
+function myName() {
+  return (localStorage.getItem('farm-username') || '').trim();
 }
 
 /* ---------- Centre on location (hub) ---------- */
@@ -667,29 +704,29 @@ function clearDefaultCentre() {
 
 async function refresh() {
   records = await dbAll();
-  /* migration: old categories + fungi_type */
   for (const r of records) {
     let changed = false;
     const fixed = HEALTH_RENAME[r.health];
     if (fixed) { r.health = fixed; changed = true; }
     if (r.kind === 'mushroom') { r.kind = 'fungi'; changed = true; }
     if (OLD_KIND_MAP[r.kind]) { r.kind = OLD_KIND_MAP[r.kind]; changed = true; }
-    /* move old griis field names to the new ones */
     if (r.griis_invasive != null && r.griis_introduced == null) {
       r.griis_introduced = r.griis_invasive === true; changed = true;
     }
     if (r.griis_high_impact != null && r.griis_high_impact_invasive == null) {
       r.griis_high_impact_invasive = r.griis_high_impact === true; changed = true;
     }
-    /* v65: one-time backfill of the high-impact flag (built-in list, works offline) */
     if (r.griis_high_impact_invasive !== true && r.latin && highImpactFor(r.latin)) {
       r.griis_high_impact_invasive = true; changed = true;
     }
     if (changed) await dbPut(r);
   }
+  const live = new Set(records.map(r => r.id));
+  selIds = new Set([...selIds].filter(id => live.has(id)));
   renderList();
   renderMapMarkers();
   updateExportStats();
+  syncSelBar();
 }
 
 const TITLES = {
@@ -726,8 +763,6 @@ function showTab(name) {
     }, 80);
   }
 }
-/* v65: Add page opens at the top, or at the open measure box when an
-   area / hedge line is attached */
 function scrollAddPage() {
   const view = $('view-add');
   if (!view) return;
@@ -742,9 +777,9 @@ function scrollAddPage() {
   }
 }
 
-/* ---------- Map filter chips (show-only + follow-up) ---------- */
+/* ---------- Filter chips (tick any combination) ---------- */
 function mapFilterTap(f) {
-  if (f === 'all') { mapKinds.clear(); fFollowupOnly = false; fInvasiveOnly = false; }
+  if (f === 'all') mapKinds.clear();
   else if (mapKinds.has(f)) mapKinds.delete(f);
   else mapKinds.add(f);
   syncFilterChips();
@@ -755,13 +790,8 @@ function syncFilterChips() {
     b.classList.toggle('active', b.dataset.f === 'all' ? mapKinds.size === 0 : mapKinds.has(b.dataset.f)));
   $('mapFollowChip').classList.toggle('on', mapKinds.has('follow'));
   $('mapInvasiveChip').classList.toggle('on', mapKinds.has('invasive'));
+  $('mapSharedChip').classList.toggle('on', mapKinds.has('shared'));
 }
-function loadMarkerVis() {
-  /* v63: filter is show-only via fKind; old saved pop-out state retired */
-  try { localStorage.removeItem('farm-markervis'); } catch {}
-}
-
-/* ---------- Records page filters ---------- */
 function listFilterTap(k) {
   if (k === 'all') listKinds.clear();
   else if (listKinds.has(k)) listKinds.delete(k);
@@ -773,6 +803,16 @@ function syncChips() {
     b.classList.toggle('active', b.dataset.kind === 'all' ? listKinds.size === 0 : listKinds.has(b.dataset.kind)));
   $('btnFollowupFilter').classList.toggle('on', listKinds.has('follow'));
   $('btnInvasiveFilter').classList.toggle('on', listKinds.has('invasive'));
+  $('btnSharedFilter').classList.toggle('on', listKinds.has('shared'));
+}
+/* a record passes a set of ticks: any ticked category, or a ticked flag it has */
+function passesTicks(r, ticks) {
+  if (!ticks.size) return true;
+  const k = r.kind || 'plants';
+  return ticks.has(k) ||
+    (ticks.has('follow') && !!r.followup) ||
+    (ticks.has('invasive') && isHighImpact(r)) ||
+    (ticks.has('shared') && isShared(r));
 }
 
 /* ---------- Add page: category controls ---------- */
@@ -820,8 +860,7 @@ function commonListFor(kind) {
   return FUNGI_SUGGESTIONS;
 }
 function latinListFor(kind) {
-  const commons = commonListFor(kind);
-  return commons.map(c => COMMON_TO_LATIN[c]).filter(Boolean);
+  return commonListFor(kind).map(c => COMMON_TO_LATIN[c]).filter(Boolean);
 }
 function fillCommonSelect() {
   const sel = $('fCommon');
@@ -897,18 +936,15 @@ function fillIrishFor(latin) {
   const irish = IRISH_NAMES[latin];
   if (irish) $('fIrish').value = irish;
 }
-function setIrishValue(name) {          /* v64: fill or clear */
+function setIrishValue(name) {
   $('fIrish').value = name || '';
 }
-/* two-way fill + auto-category */
 function onCommonPick() {
   syncCommonOtherVisibility();
   const v = $('fCommon').value;
-  const latin = (v && v !== COMMON_OTHER)
-    ? COMMON_TO_LATIN_BY_KEY[normKey(v)] : '';
-  /* v64: the other boxes always follow — select the match, else clear */
+  const latin = (v && v !== COMMON_OTHER) ? COMMON_TO_LATIN_BY_KEY[normKey(v)] : '';
   setLatinValue(latin || '');
-  draftId = null;           /* old GBIF details belong to the previous species */
+  draftId = null;
   if (latin) {
     setIrishValue(IRISH_NAMES[latin] || '');
     runInvasiveChecks(latin);
@@ -921,7 +957,6 @@ function onLatinPick() {
   syncLatinOtherVisibility();
   const v = $('fLatin').value;
   const common = (v && v !== LATIN_OTHER) ? (LATIN_TO_COMMON[v] || '') : '';
-  /* v64: common + Irish always follow the Latin selection */
   setCommonValue(common);
   draftId = null;
   if (v && v !== LATIN_OTHER) {
@@ -941,7 +976,7 @@ function autoSwitchKind(name) {
   }
 }
 function updatePhotoHint() {
-   $('photoHint').hidden = !(addKind === 'fungi');
+  $('photoHint').hidden = !(addKind === 'fungi');
 }
 function sizeVisibleNow() {
   const k = addKind;
@@ -955,7 +990,7 @@ function sizeVisibleNow() {
 }
 function updateSizeVisibility() { $('sizeWrap').hidden = !sizeVisibleNow(); }
 function updateFollowDateVisibility() {
-  const isFung = (addKind === 'fungi' || addKind === 'mushroom' || addKind === 'lichen');
+  const isFung = (addKind === 'fungi' || addKind === 'lichen');
   $('followDateWrap').hidden = isFung || !$('fFollowup').checked;
   if (isFung || !$('fFollowup').checked) $('fFollowDate').value = '';
 }
@@ -999,7 +1034,6 @@ function recalcAmountForUnit() {
     if (u === 'm of hedge') $('fAmount').value = Math.round(drawn.meters);
   }
 }
-/* v63: 'Add area using map' from the measure box */
 function addAreaUsingMap() {
   pickOrigin = 'form';
   showTab('map');
@@ -1064,27 +1098,24 @@ function updateLocPreview() {
   if (!locMap) return;
   locLayer.clearLayers();
   let bounds = null;
+  const st = CAT_STYLE[addKind] || CAT_STYLE.trees;
   if (draftPoly && draftPoly.length >= 3) {
-    const st = CAT_STYLE[addKind] || CAT_STYLE.trees;
     L.polygon(draftPoly, { color: st.stroke, fillColor: st.fill, fillOpacity: 0.4, weight: 2 })
       .addTo(locLayer);
     bounds = L.latLngBounds(draftPoly.map(p => [p[0], p[1]]));
   } else if (draftLine && draftLine.length >= 2) {
-    const st = CAT_STYLE[addKind] || CAT_STYLE.trees;
     L.polyline(draftLine, { color: st.stroke, weight: 5, opacity: 0.85 }).addTo(locLayer);
     bounds = L.latLngBounds(draftLine.map(p => [p[0], p[1]]));
   } else if (draftLoc.lat != null) {
     const ll = L.latLng(draftLoc.lat, draftLoc.lon);
-    L.marker(ll, { icon: pinIcon(CAT_STYLE[addKind].stroke), interactive: false }).addTo(locLayer);
-    const { mw } = viewWidths();
-    bounds = ll.toBounds(mw);
+    L.marker(ll, { icon: pinIcon(st.stroke), interactive: false }).addTo(locLayer);
+    bounds = ll.toBounds(viewWidths().mw);
   }
   if (bounds) {
     locMap.fitBounds(bounds, { animate: false, padding: [10, 10] });
   } else {
     const c = defaultCentre() || { lat: MAP_DEFAULT.lat, lon: MAP_DEFAULT.lon };
-    const { mw } = viewWidths();
-    locMap.setView([c.lat, c.lon], zoomForWidth(mw, locMap.getSize().x || 180, c.lat), { animate: false });
+    locMap.setView([c.lat, c.lon], zoomForWidth(viewWidths().mw, locMap.getSize().x || 180, c.lat), { animate: false });
   }
   setTimeout(() => locMap.invalidateSize(), 30);
 }
@@ -1211,9 +1242,9 @@ function showInvasiveBanner(level) {
     el.classList.add('high');
     el.hidden = false;
   } else if (level === 'reg') {
-   el.textContent = 'On the Irish introduced & invasive register';
-   el.classList.add('reg');
-   el.hidden = false;
+    el.textContent = 'On the Irish introduced & invasive register';
+    el.classList.add('reg');
+    el.hidden = false;
   } else {
     el.hidden = true;
   }
@@ -1224,8 +1255,7 @@ function highImpactFor(latin) {
   if (HIGH_IMPACT_KEYS.includes(key)) return true;
   const fromCommon = COMMON_TO_LATIN_BY_KEY[normKey(latin)];
   if (!fromCommon) return false;
-  return HIGH_IMPACT_KEYS.includes(
-    fromCommon.toLowerCase().replace(/[^a-z]+/g, ''));
+  return HIGH_IMPACT_KEYS.includes(fromCommon.toLowerCase().replace(/[^a-z]+/g, ''));
 }
 async function runInvasiveChecks(latin) {
   if (addKind === 'trees' && NATIVE_LATIN.has(latin)) {
@@ -1265,7 +1295,6 @@ async function webFill(quiet) {
   let m = null;
   try {
     for (const q of queries) {
-      /* 1: exact scientific-name match */
       const t = await fetch('https://api.gbif.org/v1/species/match?name=' +
         encodeURIComponent(q)).then(r => r.json());
       if (t && t.usageKey && t.matchType !== 'NONE') {
@@ -1274,7 +1303,6 @@ async function webFill(quiet) {
               family: t.family || '', vernacular: '' };
         break;
       }
-      /* 2: backbone search, exact common-name match first */
       const s = await fetch('https://api.gbif.org/v1/species/search?q=' +
         encodeURIComponent(q) + '&datasetKey=' + GBIF_BACKBONE + '&limit=500')
         .then(r => r.json());
@@ -1285,18 +1313,14 @@ async function webFill(quiet) {
         plants.find(x => x.rank === 'SPECIES' && vn(x).includes(nq)) ||
         plants.find(x => x.rank !== 'GENUS' && vn(x).includes(nq)) ||
         plants.find(x => x.rank === 'SPECIES' && normKey(x.canonicalName) === nq) ||
-        plants.find(x => x.rank !== 'GENUS' &&
-          vn(x).some(v => v.split(/[\s-]+/).includes(nq))) ||
-        plants.find(x => x.rank === 'SPECIES' &&
-          normKey(x.canonicalName || '').includes(nq)) ||
+        plants.find(x => x.rank !== 'GENUS' && vn(x).some(v => v.split(/[\s-]+/).includes(nq))) ||
+        plants.find(x => x.rank === 'SPECIES' && normKey(x.canonicalName || '').includes(nq)) ||
         (s.results || []).find(x => vn(x).includes(nq));
       if (hit) {
         const vns = hit.vernacularNames || [];
         const matches = vns.filter(v => normKey(v.vernacularName) === nq);
-        const rawVn = matches.find(v =>
-          (v.language || '').toLowerCase().startsWith('en')) || matches[0];
-        const ir = vns.find(v =>
-          ['ga', 'gle'].includes((v.language || '').toLowerCase()));
+        const rawVn = matches.find(v => (v.language || '').toLowerCase().startsWith('en')) || matches[0];
+        const ir = vns.find(v => ['ga', 'gle'].includes((v.language || '').toLowerCase()));
         m = { usageKey: hit.usageKey,
               canonicalName: hit.canonicalName || hit.scientificName,
               family: hit.family || '',
@@ -1307,7 +1331,6 @@ async function webFill(quiet) {
     }
     if (!m) { toast(`No GBIF match found for “${queries[0]}”.`); return; }
 
-    /* link FIRST — nothing below can block it */
     if (m.usageKey) {
       const link = 'https://www.gbif.org/species/' + m.usageKey;
       let lines = $('fNotes').value.split('\n')
@@ -1317,7 +1340,6 @@ async function webFill(quiet) {
       $('fNotes').value = lines.join('\n');
     }
 
-    /* common + Irish names (Irish = ga or gle) */
     let common = m.vernacular || '';
     let irish = m.irish || '';
     try {
@@ -1351,7 +1373,6 @@ async function webFill(quiet) {
     } catch (err) {
       console.warn('Rewilder webFill field error:', err);
     }
-    /* auto-category cross-reference */
     const k = kindFromName(m.canonicalName || queries[0]);
     if (k && k !== addKind && (addKind === 'trees' || addKind === 'plants')) {
       addKind = k;
@@ -1405,8 +1426,7 @@ function openOrganModal() {
     <div class="organgrid">
       ${PLANTNET_ORGANS.map(o => `
         <button type="button" data-organ="${o}"${o === 'leaf' ? ' class="active"' : ''}>
-          <img src="${ORGAN_EXAMPLES[o]}" alt="" loading="lazy"
-               onerror="this.style.display='none'">
+          <img src="${ORGAN_EXAMPLES[o]}" alt="" loading="lazy" onerror="this.style.display='none'">
           <span>${o[0].toUpperCase()}${o.slice(1)}</span>
         </button>`).join('')}
     </div>
@@ -1476,24 +1496,6 @@ function idThumbUrls(r) {
   }
   return out;
 }
-const normName = (s) => String(s || '').toLowerCase().replace(/['’]/g, '')
-  .replace(/[^a-z0-9]+/g, ' ').trim();
-function listMatch(name, lists) {
-  const nN = normName(name);
-  if (!nN) return false;
-  const toks = nN.split(' ');
-  for (const list of lists) {
-    for (const entry of list) {
-      const eN = normName(entry);
-      if (!eN) continue;
-      if (eN === nN) return true;
-      const eToks = eN.split(' ');
-      if (eToks.length === 1 && eToks[0].length >= 3 && toks.includes(eToks[0])) return true;
-      if (toks.length === 1 && toks[0].length >= 3 && eToks.includes(toks[0])) return true;
-    }
-  }
-  return false;
-}
 function idLinks(r) {
   const links = [];
   if (r.gbif && r.gbif.id) links.push('https://www.gbif.org/species/' + r.gbif.id);
@@ -1551,8 +1553,6 @@ function confirmFromCard(i) {
   const r = idResults[i];
   if (!r) return;
   idPickIdx = i;
-  /* v63: no "Log as…" step — Trees/Plants decided automatically here,
-     Fungi/Mushroom/Lichen remain manual on the Add page */
   confirmIdentification('auto');
 }
 function cancelIdentification() {
@@ -1571,13 +1571,11 @@ function confirmIdentification(kind) {
   const family = (sp.family && sp.family.scientificNameWithoutAuthor) || '';
   closeModal();
   resetForm();
-  /* draftId must be set AFTER resetForm — resetForm clears it */
   draftId = {
     latin, latin_author: author, common, family,
     organ: idOrgan, score: r.score ?? null, source: 'plantnet',
     gbif: (r.gbif && r.gbif.id) || ''
   };
-  /* v63: category decided by cross-reference; default Plants */
   addKind = (kindFromName(latin) === 'trees') ? 'trees' : 'plants';
   refreshKindControls();
   setLatinValue(latin);
@@ -1591,7 +1589,6 @@ function confirmIdentification(kind) {
   renderThumbs();
   showTab('add');
   gpsForForm();
-  /* v63: pull Irish name / family / GRIIS automatically (quiet) */
   webFill(true);
   toast('Species filled in — check it, add details, then Save.');
 }
@@ -1610,7 +1607,6 @@ async function testPlantnetKey() {
   ])], { type: 'image/jpeg' }), 'test.jpg');
   try {
     const res = await fetch(url, { method: 'POST', body: form });
-    /* v63: OK / Failed only */
     out.textContent = (res.status === 401 || res.status === 403)
       ? 'Connection failed'
       : 'Connection OK';
@@ -1675,10 +1671,7 @@ async function saveRecord() {
   let plant = latinName();
   const commonForSave = commonName();
   if (!plant && commonForSave) plant = commonForSave;
-  if (!plant) {
-    toast('Please enter a common or Latin name.');
-    return;
-  }
+  if (!plant) { toast('Please enter a common or Latin name.'); return; }
   if (!datetime) { toast('Please set the date and time.'); return; }
   const hasPoly = draftPoly && draftPoly.length >= 3;
   const hasLine = draftLine && draftLine.length >= 2;
@@ -1718,8 +1711,7 @@ async function saveRecord() {
   const rec = {
     id: editingId || uid(),
     kind,
-    fungi_type: kind === 'fungi' ? 'Fungi'
-      : kind === 'lichen' ? 'Lichen' : '',
+    fungi_type: kind === 'fungi' ? 'Fungi' : kind === 'lichen' ? 'Lichen' : '',
     plant, datetime,
     method: kind === 'plants' ? $('fMethod').value : '',
     flowering: !isFung ? $('fFlowering').checked : false,
@@ -1744,6 +1736,10 @@ async function saveRecord() {
     gbif_id: (idSrc && idSrc.gbif) || (existing ? existing.gbif_id : '') || '',
     griis_introduced: !!(idSrc && idSrc.griis),
     griis_high_impact_invasive: !!(idSrc && idSrc.highImpact),
+    /* a shared record stays shared when edited */
+    shared: existing ? !!existing.shared : false,
+    shared_by: existing ? (existing.shared_by || '') : '',
+    shared_on: existing ? (existing.shared_on || '') : '',
     lat, lon,
     acc: (usePoly || useLine) ? null : draftLoc.acc,
     locSrc,
@@ -1765,7 +1761,6 @@ async function saveRecord() {
     toast('Saved on this device');
     resetForm();
     await refresh();
-    /* v65: fresh GPS fix for the next record */
     gpsForForm();
   } catch (err) {
     toast('Save failed: ' + err);
@@ -1803,14 +1798,20 @@ function resetForm() {
 }
 
 /* ---------- List ---------- */
+const NATIVE_LATIN = new Set(NATIVE_COMMONS.map(c => COMMON_TO_LATIN[c]).filter(Boolean));
+function isNativeTree(r) {
+  return (r.kind || 'plants') === 'trees' && NATIVE_LATIN.has(r.latin || r.plant);
+}
+function isHighImpact(r) {
+  return (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
+}
+function isShared(r) {
+  return !!r.shared;
+}
 function filteredRecords() {
   return records
     .filter(r => {
-      const k = r.kind || 'plants';
-      const shown = !listKinds.size || listKinds.has(k) ||
-        (listKinds.has('follow') && r.followup) ||
-        (listKinds.has('invasive') && isHighImpact(r));
-      if (!shown) return false;
+      if (!passesTicks(r, listKinds)) return false;
       if (!fSearch) return true;
       return `${r.plant} ${r.latin || ''} ${r.common || ''} ${r.irish_name || ''} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
     })
@@ -1840,14 +1841,6 @@ function flagBadges(r) {
   if (r.planted) out += '<span class="badge planted">Planted</span>';
   return out;
 }
-/* v65: invasive flag on record cards — strongest label only */
-const NATIVE_LATIN = new Set(NATIVE_COMMONS.map(c => COMMON_TO_LATIN[c]).filter(Boolean));
-function isNativeTree(r) {
-  return (r.kind || 'plants') === 'trees' && NATIVE_LATIN.has(r.latin || r.plant);
-}
-function isHighImpact(r) {
-  return (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
-}
 function invasiveBadge(r) {
   const hi = isHighImpact(r);
   const intro = (r.griis_introduced ?? r.griis_invasive) === true;
@@ -1855,6 +1848,10 @@ function invasiveBadge(r) {
   if (intro) return '<span class="badge inv-reg">Introduced</span>';
   if (isNativeTree(r)) return '<span class="badge native-tree">Native tree</span>';
   return '';
+}
+function sharedBadge(r) {
+  if (!isShared(r)) return '';
+  return `<span class="badge shared">Shared${r.shared_by ? ' by ' + esc(r.shared_by) : ''}</span>`;
 }
 function idBadge(r) {
   if (!r.id_score) return '';
@@ -1871,6 +1868,30 @@ function countText(r) {
   if (r.count == null) return '';
   return ` · ${r.count_type === 'exact' ? '' : '~'}${r.count} plants`;
 }
+function syncSelBar() {
+  const bar = $('selBar');
+  if (!bar) return;
+  bar.hidden = !selectMode;
+  const t = $('btnSelectToggle');
+  if (t) t.textContent = selectMode ? 'Done' : 'Select';
+  const s = $('btnShareSel');
+  if (s) { s.textContent = `Share selected (${selIds.size})`; s.disabled = !selIds.size; }
+}
+function toggleSelectMode() {
+  selectMode = !selectMode;
+  if (!selectMode) selIds.clear();
+  syncSelBar();
+  renderList();
+}
+function selectAllVisible() {
+  if (!selectMode) return;
+  const visible = filteredRecords();
+  const all = visible.length && visible.every(r => selIds.has(r.id));
+  if (all) visible.forEach(r => selIds.delete(r.id));
+  else visible.forEach(r => selIds.add(r.id));
+  syncSelBar();
+  renderList();
+}
 function renderList() {
   const items = filteredRecords();
   $('listCount').textContent = `${items.length} of ${records.length} record(s), newest first`;
@@ -1883,10 +1904,14 @@ function renderList() {
     const methodTxt = r.method ? esc(r.method) : esc(kindLabel(r));
     const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant) +
       (r.irish_name ? ` <small>(${esc(r.irish_name)})</small>` : '');
+    const sel = selectMode
+      ? `<label class="rec-sel"><input type="checkbox" data-sel="${esc(r.id)}"${selIds.has(r.id) ? ' checked' : ''}></label>`
+      : '';
     return `
-    <div class="rec" data-id="${r.id}">
+    <div class="rec${selIds.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}">
+      ${sel}
       <div class="rec-main" data-act="view">
-        <div class="rec-kicker">Record · ${esc(kindLabel(r))} ${invasiveBadge(r)} ${flagBadges(r)}</div>
+        <div class="rec-kicker">Record · ${esc(kindLabel(r))} ${invasiveBadge(r)} ${sharedBadge(r)} ${flagBadges(r)}</div>
         <div class="rec-title">${title} ${floweringBadge(r)}
           ${(r.photos && r.photos.length) || r.photo ? `<span class="badge">${ICO.cam}</span>` : ''}
         </div>
@@ -1905,6 +1930,7 @@ function renderList() {
   }).join('');
 }
 function onListClick(e) {
+  if (e.target.closest('.rec-sel')) return;
   const btn = e.target.closest('[data-act]');
   if (!btn) return;
   const recEl = e.target.closest('.rec');
@@ -1913,6 +1939,85 @@ function onListClick(e) {
   if (btn.dataset.act === 'view') viewRecord(rec.id);
   else if (btn.dataset.act === 'edit') editRecord(rec.id);
   else if (btn.dataset.act === 'del') deleteRecord(rec.id);
+}
+
+/* ---------- Sharing ---------- */
+function recordLabel(r) {
+  return r.common ? `${r.common} (${r.plant})` : r.plant;
+}
+function mapLink(r, provider) {
+  const lat = r.lat, lon = r.lon, q = encodeURIComponent(recordLabel(r));
+  if (provider === 'apple') return `https://maps.apple.com/?ll=${lat},${lon}&q=${q}`;
+  if (provider === 'google') return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
+  return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=18/${lat}/${lon}`;
+}
+async function shareLinkFor(id, provider) {
+  const r = records.find(x => x.id === id);
+  if (!r || r.lat == null) { toast('This record has no location.'); return; }
+  const text = `${recordLabel(r)} — ${fmtDT(r.datetime)}\n${mapLink(r, provider)}`;
+  const ok = await shareText(text, recordLabel(r));
+  if (!ok) toast('Sharing is not available here — use a browser with a share sheet.');
+  closeModal();
+}
+function openShareMenu() {
+  const list = records.filter(r => selIds.has(r.id));
+  if (!list.length) { toast('Tick some records first.'); return; }
+  const withLoc = list.filter(r => r.lat != null);
+  $('modalBody').innerHTML = `
+    <div class="rec-kicker">Share ${list.length} record${list.length > 1 ? 's' : ''}</div>
+    <p class="hint">For someone with the Rewilder app, send the Rewilder file (includes photos).
+    For a spreadsheet, send the CSV.</p>
+    <div class="modal-actions">
+      <button type="button" id="shRewilder" class="primary">Rewilder file</button>
+      <button type="button" id="shCsv">CSV</button>
+    </div>
+    ${withLoc.length ? `
+      <p class="hint">Send just the locations as map links in a message:</p>
+      <div class="modal-actions">
+        <button type="button" id="shApple">Apple Maps</button>
+        <button type="button" id="shOsm">OpenStreetMap</button>
+        <button type="button" id="shGoogle">Google Maps</button>
+      </div>` : ''}
+    <div class="modal-actions">
+      <button type="button" onclick="closeModal()">Cancel</button>
+    </div>`;
+  $('viewModal').hidden = false;
+  $('shRewilder').addEventListener('click', () => shareRecordsFile(list));
+  $('shCsv').addEventListener('click', () => shareRecordsCsv(list));
+  for (const p of ['apple', 'osm', 'google']) {
+    const b = $('sh' + p[0].toUpperCase() + p.slice(1));
+    if (b) b.addEventListener('click', () => shareRecordsLinks(list, p === 'osm' ? 'osm' : p));
+  }
+}
+async function shareRecordsFile(list) {
+  const text = JSON.stringify({
+    app: 'rewilder', exported_at: new Date().toISOString(),
+    shared_by: myName(), records: list
+  });
+  await shareOrDownload(`rewilder-share-${fileStamp()}.json`, text, 'application/json', 'Rewilder records');
+  closeModal();
+}
+async function shareRecordsCsv(list) {
+  await shareOrDownload(`rewilder-share-${fileStamp()}.csv`, csvText(list), 'text/csv', 'Rewilder records');
+  closeModal();
+}
+async function shareRecordsLinks(list, provider) {
+  const lines = list.filter(r => r.lat != null)
+    .map(r => `${recordLabel(r)} — ${fmtDT(r.datetime)}: ${mapLink(r, provider)}`);
+  if (!lines.length) { toast('None of the selected records has a location.'); return; }
+  const who = myName();
+  const ok = await shareText((who ? `From ${who}\n` : '') + lines.join('\n\n'), 'Rewilder locations');
+  if (!ok) toast('Sharing is not available here — use a browser with a share sheet.');
+  closeModal();
+}
+async function removeSharedMark(id) {
+  const r = records.find(x => x.id === id);
+  if (!r || !r.shared) return;
+  r.shared = false; r.shared_by = ''; r.shared_on = '';
+  await dbPut(r);
+  await refresh();
+  closeModal();
+  toast('Marked as your own record.');
 }
 
 function flagText(r) {
@@ -1925,9 +2030,7 @@ function flagText(r) {
 }
 function healthText(r) {
   if (!r.health) return '—';
-  return r.health === 'Other' && r.healthOther
-    ? esc(`Other — ${r.healthOther}`)
-    : esc(r.health);
+  return r.health === 'Other' && r.healthOther ? esc(`Other — ${r.healthOther}`) : esc(r.health);
 }
 function idText(r) {
   if (!r.latin && !r.id_score) return '—';
@@ -1952,8 +2055,18 @@ function viewRecord(id) {
   const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant);
   const hi = (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
   const intro = (r.griis_introduced ?? r.griis_invasive) === true;
-  /* v65: plain-language label — strongest applicable only */
   const invLabel = hi ? 'High impact invasive' : 'Introduced';
+  const sharedRow = isShared(r)
+    ? `<tr><th>Shared</th><td>Shared by ${esc(r.shared_by || 'someone else')}` +
+      `${r.shared_on ? ' on ' + esc(fmtDT(r.shared_on)) : ''}` +
+      ` <button type="button" class="mini-act" style="margin-left:8px" onclick="removeSharedMark('${esc(r.id)}')">Mark as my own</button></td></tr>`
+    : '';
+  const linkRow = r.lat == null ? '' : `
+    <tr><th>Share link</th><td>
+      <button type="button" class="mini-act" onclick="shareLinkFor('${esc(r.id)}','apple')">Apple Maps</button>
+      <button type="button" class="mini-act" onclick="shareLinkFor('${esc(r.id)}','osm')">OpenStreetMap</button>
+      <button type="button" class="mini-act" onclick="shareLinkFor('${esc(r.id)}','google')">Google Maps</button>
+    </td></tr>`;
   $('modalBody').innerHTML = `
     <div class="rec-kicker">Record · ${esc(kindLabel(r))}</div>
     <h3>${title} ${kindBadge(r)} ${floweringBadge(r)} ${flagBadges(r)}</h3>
@@ -1968,6 +2081,7 @@ function viewRecord(id) {
         `<td style="color:var(--danger);font-weight:700">${invLabel}</td></tr>` : ''}
       ${isNativeTree(r) ?
         `<tr><th>Native</th><td style="color:#2f5a35;font-weight:700">Native tree of Ireland</td></tr>` : ''}
+      ${sharedRow}
       <tr><th>GBIF</th><td>${r.gbif_id
         ? `${esc(r.gbif_id)} · ${linkify('https://www.gbif.org/species/' + r.gbif_id)}`
         : '—'}</td></tr>
@@ -1979,14 +2093,15 @@ function viewRecord(id) {
       <tr><th>Plant count</th><td>${r.count != null ? esc(`${r.count_type === 'exact' ? 'Exactly ' : 'Approx. '}${r.count}`) : '—'}</td></tr>
       <tr><th>Density</th><td>${r.density ? esc(r.density) : '—'}</td></tr>
       <tr><th>Location</th><td>${locRow}</td></tr>
+      ${linkRow}
       <tr><th>Flags</th><td>${flagText(r)}</td></tr>
       <tr><th>Notes</th><td>${r.notes ? linkify(r.notes) : '—'}</td></tr>
     </table>
     ${photoList.map(p => `<img class="detail-photo" src="${p}" alt="Photo">`).join('')}
     <div class="modal-actions">
       <button type="button" onclick="closeModal()">Close</button>
-      <button type="button" class="primary" onclick="editRecord('${r.id}')">Edit</button>
-      <button type="button" class="danger" onclick="deleteRecord('${r.id}')">Delete</button>
+      <button type="button" class="primary" onclick="editRecord('${esc(r.id)}')">Edit</button>
+      <button type="button" class="danger" onclick="deleteRecord('${esc(r.id)}')">Delete</button>
     </div>`;
   $('viewModal').hidden = false;
 }
@@ -2113,13 +2228,11 @@ function onMapClick(e) {
     else addVertex(e.latlng);
     return;
   }
-  /* v60: any map tap drops a neutral pin and opens the confirm cluster */
   pickOrigin = 'map';
   setPickMode('point');
   placePointMarker(e.latlng, null);
   toast('Pin placed — tap ✓ to add a record here.');
 }
-let markerTapAt = 0;
 const INVASIVE_STYLE = { stroke: '#c62828', fill: '#f5b7b1' };
 function styleFor(r) {
   if (isHighImpact(r)) return INVASIVE_STYLE;
@@ -2131,27 +2244,33 @@ function renderMapMarkers() {
   markerLayer.clearLayers();
   const withLoc = records.filter(r => r.lat != null && r.lon != null);
   for (const r of withLoc) {
-    const k = r.kind || 'plants';
-    const shown = !mapKinds.size || mapKinds.has(k) ||
-      (mapKinds.has('follow') && r.followup) ||
-      (mapKinds.has('invasive') && isHighImpact(r));
-    if (!shown) continue;
+    if (!passesTicks(r, mapKinds)) continue;
     const st = styleFor(r);
     const open = (e) => {
       if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
       markerTapAt = Date.now();
       if (!pickMode) viewRecord(r.id);
     };
+    const shared = isShared(r);
+    /* shared records get a white ring behind their marker */
+    if (shared) {
+      L.circleMarker([r.lat, r.lon], {
+        radius: 14, weight: 3, color: '#ffffff', fillColor: '#ffffff',
+        fillOpacity: 0.0, opacity: 0.95, interactive: false
+      }).addTo(markerLayer);
+    }
     if (r.poly && r.poly.length >= 3) {
       L.polygon(r.poly, {
-        color: st.stroke, fillColor: st.fill, fillOpacity: 0.4, weight: 2
+        color: st.stroke, fillColor: st.fill, fillOpacity: 0.4, weight: 2,
+        dashArray: shared ? '6 4' : null
       }).addTo(markerLayer).on('click', open);
       L.circleMarker([r.lat, r.lon], {
         radius: 5, weight: 2, color: st.stroke, fillColor: st.fill, fillOpacity: 0.95
       }).addTo(markerLayer).on('click', open);
     } else if (r.line && r.line.length >= 2) {
       L.polyline(r.line, {
-        color: st.stroke, weight: 5, opacity: 0.85, lineCap: 'round'
+        color: st.stroke, weight: 5, opacity: 0.85, lineCap: 'round',
+        dashArray: shared ? '6 6' : null
       }).addTo(markerLayer).on('click', open);
     } else {
       L.circleMarker([r.lat, r.lon], {
@@ -2205,7 +2324,6 @@ function setPickMode(m) {
   $('areaReadout').hidden = (m === 'point');
   clearTempPick();
   syncPickButtons();
-  /* pick cluster replaces the hub cluster while picking */
   $('hubCluster').hidden = true;
   $('pickHub').hidden = false;
 }
@@ -2271,8 +2389,7 @@ function updatePickPoly() {
   }
 }
 function undoVertex() {
-  if (!pickMode) return;
-  if (pickMode === 'point') return;
+  if (!pickMode || pickMode === 'point') return;
   const m = vertexMarkers.pop();
   if (m) map.removeLayer(m);
   updatePickPoly();
@@ -2280,9 +2397,6 @@ function undoVertex() {
 function clearShape() {
   clearTempPick();
   updatePickPoly();
-  if (pickMode === 'point' && pickMarker) {
-    map.removeLayer(pickMarker); pickMarker = null;
-  }
 }
 function clearTempPick() {
   for (const m of vertexMarkers) map.removeLayer(m);
@@ -2464,6 +2578,7 @@ function featureProps(r) {
     griis_introduced: !!(r.griis_introduced ?? r.griis_invasive),
     griis_high_impact_invasive: !!(r.griis_high_impact_invasive ?? r.griis_high_impact),
     native_tree: isNativeTree(r),
+    shared: isShared(r), shared_by: r.shared_by || '', shared_on: r.shared_on || '',
     growth_form: r.growth || '',
     lichen_colour: r.lichen_colour || '',
     flowering: !!r.flowering,
@@ -2487,32 +2602,20 @@ function featureProps(r) {
     created_at: r.createdAt, updated_at: r.updatedAt
   };
 }
-function buildGeoJSON() {
+function buildGeoJSON(list) {
   return {
     type: 'FeatureCollection',
     name: 'rewilder_work',
-    features: recordsWithCoords().map(r => {
+    features: list.filter(r => r.lat != null && r.lon != null).map(r => {
       if (r.poly && r.poly.length >= 3) {
         const ring = r.poly.map(p => [p[1], p[0]]);
         ring.push(ring[0]);
-        return {
-          type: 'Feature',
-          geometry: { type: 'Polygon', coordinates: [ring] },
-          properties: featureProps(r)
-        };
+        return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] }, properties: featureProps(r) };
       }
       if (r.line && r.line.length >= 2) {
-        return {
-          type: 'Feature',
-          geometry: { type: 'LineString', coordinates: r.line.map(p => [p[1], p[0]]) },
-          properties: featureProps(r)
-        };
+        return { type: 'Feature', geometry: { type: 'LineString', coordinates: r.line.map(p => [p[1], p[0]]) }, properties: featureProps(r) };
       }
-      return {
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: [r.lon, r.lat] },
-        properties: featureProps(r)
-      };
+      return { type: 'Feature', geometry: { type: 'Point', coordinates: [r.lon, r.lat] }, properties: featureProps(r) };
     })
   };
 }
@@ -2520,25 +2623,25 @@ function exportGeoJSON() {
   if (!records.length) { toast('Nothing to export yet.'); return; }
   const skipped = records.length - recordsWithCoords().length;
   download(`rewilder-${fileStamp()}.geojson`,
-    JSON.stringify(buildGeoJSON(), null, 2), 'application/geo+json');
+    JSON.stringify(buildGeoJSON(records), null, 2), 'application/geo+json');
   toast(`GeoJSON exported${skipped ? ` — ${skipped} record(s) without location were skipped` : ''}.`);
 }
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-function exportCSV() {
-  if (!records.length) { toast('Nothing to export yet.'); return; }
-  const head = ['id', 'kind', 'fungi_type', 'plant',
-    'latin', 'latin_author', 'common_name', 'irish_name', 'family',
-    'id_organ', 'id_score', 'id_source',
-    'gbif_id', 'griis_introduced', 'griis_high_impact_invasive', 'native_tree',
-    'growth_form', 'lichen_colour',
-    'datetime', 'method', 'flowering',
-    'health', 'health_other', 'size',
-    'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
-    'latitude', 'longitude', 'accuracy_m', 'location_source',
-    'has_poly', 'has_line',
-    'followup_needed', 'followup_date', 'removed', 'firewood', 'planted', 'photos_n', 'notes',
-    'created_at', 'updated_at'];
-  const rows = records.map(r => [
+const CSV_HEAD = ['id', 'kind', 'fungi_type', 'plant',
+  'latin', 'latin_author', 'common_name', 'irish_name', 'family',
+  'id_organ', 'id_score', 'id_source',
+  'gbif_id', 'griis_introduced', 'griis_high_impact_invasive', 'native_tree',
+  'shared', 'shared_by', 'shared_on',
+  'growth_form', 'lichen_colour',
+  'datetime', 'method', 'flowering',
+  'health', 'health_other', 'size',
+  'amount', 'unit', 'area_m2', 'length_m', 'count', 'count_type', 'density',
+  'latitude', 'longitude', 'accuracy_m', 'location_source',
+  'has_poly', 'has_line',
+  'followup_needed', 'followup_date', 'removed', 'firewood', 'planted', 'photos_n', 'notes',
+  'created_at', 'updated_at'];
+function csvRow(r) {
+  return [
     r.id, r.kind || 'plants', r.fungi_type || '', r.plant,
     r.latin || '', r.latin_author || '', r.common || '', r.irish_name || '', r.family || '',
     r.id_organ || '', (r.id_score != null) ? Math.round(r.id_score * 100) / 100 : '',
@@ -2547,6 +2650,7 @@ function exportCSV() {
     ((r.griis_introduced ?? r.griis_invasive) === true) ? 'yes' : 'no',
     ((r.griis_high_impact_invasive ?? r.griis_high_impact) === true) ? 'yes' : 'no',
     isNativeTree(r) ? 'yes' : 'no',
+    isShared(r) ? 'yes' : 'no', r.shared_by || '', r.shared_on || '',
     r.growth || '', r.lichen_colour || '',
     r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
@@ -2560,9 +2664,14 @@ function exportCSV() {
     r.removed ? 'yes' : 'no', r.firewood ? 'yes' : 'no', r.planted ? 'yes' : 'no',
     (r.photos || (r.photo ? [r.photo] : [])).length,
     r.notes, r.createdAt, r.updatedAt
-  ].map(csvCell).join(','));
-  download(`rewilder-${fileStamp()}.csv`,
-    '\uFEFF' + [head.map(csvCell).join(','), ...rows].join('\r\n'), 'text/csv');
+  ].map(csvCell).join(',');
+}
+function csvText(list) {
+  return '\uFEFF' + [CSV_HEAD.map(csvCell).join(','), ...list.map(csvRow)].join('\r\n');
+}
+function exportCSV() {
+  if (!records.length) { toast('Nothing to export yet.'); return; }
+  download(`rewilder-${fileStamp()}.csv`, csvText(records), 'text/csv');
   toast('CSV exported.');
 }
 function backupText() {
@@ -2573,21 +2682,19 @@ function backupText() {
 async function saveToCloud() {
   if (!records.length) { toast('Nothing to back up yet.'); return; }
   const name = `rewilder-backup-${fileStamp()}.json`;
-  const text = backupText();
-  if (navigator.canShare && navigator.share) {
-    try {
-      const file = new File([text], name, { type: 'application/json' });
-      if (navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'Rewilder backup' });
-        toast('Backup handed to the share sheet — choose your destination.');
-        return;
-      }
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-    }
-  }
-  download(name, text, 'application/json');
-  toast('Backup saved — move it into your cloud folder to sync.');
+  const shared = await shareOrDownload(name, backupText(), 'application/json', 'Rewilder backup');
+  toast(shared
+    ? 'Backup handed to the share sheet — choose your destination.'
+    : 'Backup saved — move it into your cloud folder to sync.');
+}
+function askOwnBackup(fileName) {
+  return new Promise((resolve) => {
+    const isOwn = confirm(
+      `Restore "${fileName}"\n\nTap OK if this is YOUR OWN backup (records keep their current marks).\n\n` +
+      'Tap Cancel if it came from someone else (its records will be marked "Shared by ' +
+      (myName() || '…') + '").');
+    resolve(isOwn);
+  });
 }
 async function importBackup(e) {
   const file = e.target.files && e.target.files[0];
@@ -2598,6 +2705,8 @@ async function importBackup(e) {
   catch { toast('That file is not valid JSON.'); return; }
   const incoming = Array.isArray(data) ? data : data.records;
   if (!Array.isArray(incoming)) { toast('No records found in that file.'); return; }
+  const own = await askOwnBackup(file.name);
+  const today = new Date().toISOString();
   let added = 0, updated = 0;
   for (const r of incoming) {
     if (!r || !r.id || !r.plant) continue;
@@ -2608,12 +2717,17 @@ async function importBackup(e) {
     clean.photos = Array.isArray(r.photos) ? r.photos : (r.photo ? [r.photo] : []);
     delete clean.photo;
     if (HEALTH_RENAME[clean.health]) clean.health = HEALTH_RENAME[clean.health];
-    clean.updatedAt = new Date().toISOString();
+    if (!own) {
+      clean.shared = true;
+      clean.shared_by = (data.shared_by || myName() || '').toString();
+      clean.shared_on = clean.shared_on || today;
+    }
+    clean.updatedAt = today;
     await dbPut(clean);
     exists ? updated++ : added++;
   }
   await refresh();
-  toast(`Restore complete: ${added} added, ${updated} updated.`);
+  toast(`Restore complete: ${added} added, ${updated} updated${own ? '' : ' — marked as shared'}.`);
 }
 function updateExportStats() {
   $('exportStats').textContent =
