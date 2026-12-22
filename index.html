@@ -51,6 +51,7 @@
         <button type="button" data-f="lichen" class="mchip">Lichen</button>
         <button type="button" id="mapInvasiveChip" class="mchip">Invasive</button>
         <button type="button" id="mapFollowChip" class="mchip">Follow-up</button>
+        <button type="button" id="mapSharedChip" class="mchip">Shared</button>
       </div>
     </div>
 
@@ -327,6 +328,12 @@
       <button type="button" data-kind="lichen" class="mchip">Lichen</button>
       <button type="button" id="btnInvasiveFilter" class="mchip">Invasive</button>
       <button type="button" id="btnFollowupFilter" class="mchip">Follow-up</button>
+      <button type="button" id="btnSharedFilter" class="mchip">Shared</button>
+    </div>
+    <div id="selBar" class="selbar">
+      <button type="button" id="btnSelectToggle" class="btn">Select</button>
+      <button type="button" id="btnSelectAll" class="btn">All / none</button>
+      <button type="button" id="btnShareSel" class="btn primary" disabled>Share selected (0)</button>
     </div>
     <div id="listCount"></div>
     <div id="recordList"></div>
@@ -340,6 +347,9 @@
     </button>
     <div class="card">
       <h3>Farm details</h3>
+      <label for="fUserName">Your name</label>
+      <input id="fUserName" placeholder="Shown on records you share…" autocomplete="off">
+      <p class="hint">Added to records you share, so the other person sees "Shared by [name]".</p>
       <label for="fTownland">Farm name / townland</label>
       <input id="fTownland" placeholder="Type the name…" autocomplete="off">
       <p class="hint">Shows as the chip beside the app title. Manual naming only —
