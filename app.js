@@ -952,7 +952,7 @@ function autoSwitchKind(name) {
   }
 }
 function updatePhotoHint() {
-  $('photoHint').hidden = !addKind === 'fungi';
+   $('photoHint').hidden = !(addKind === 'fungi');
 }
 function sizeVisibleNow() {
   const k = addKind;
@@ -1931,7 +1931,7 @@ function flagText(r) {
   if (r.removed) f.push('Removed');
   if (r.firewood) f.push('Fire-wood');
   if (r.planted) f.push('Planted');
-  return f.length
+  return f.length ? esc(f.join(', ')) : '—';
 }
 function healthText(r) {
   if (!r.health) return '—';
@@ -2551,7 +2551,6 @@ function exportCSV() {
     ((r.griis_introduced ?? r.griis_invasive) === true) ? 'yes' : 'no',
     ((r.griis_high_impact_invasive ?? r.griis_high_impact) === true) ? 'yes' : 'no',
     isNativeTree(r) ? 'yes' : 'no',
-    r.growth || ''
     r.growth || '', r.lichen_colour || '',
     r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
