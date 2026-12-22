@@ -495,7 +495,15 @@ table.detail td { padding: 7px 0; }
   bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1001;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
-#pickHub .row { display: flex; gap: 12px; align-items: center; }
+/* v64: state-2 rows align with state-1's 3-column grid (centre empty) */
+#pickHub .row {
+  display: grid;
+  grid-template-columns: 48px 60px 48px;   /* matches hub-mini/hub-big slots */
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+}
+#pickHub .row .mbtn { width: 100%; min-width: 0; }
 .pgreen {
   background: var(--green); border-color: var(--green-dark); color: #fff;
   box-shadow: 0 4px 14px rgba(36,59,40,.5);
