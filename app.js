@@ -406,6 +406,7 @@ let draftSize = '', draftDensity = '', draftCountType = 'approx';
 let addKind = 'trees';
 let fSearch = '', fKind = 'all', fFollowupOnly = false;
 let mapKinds = new Set();
+let listKinds = new Set();
 let fInvasiveOnly = false;
 let map = null, markerLayer = null, osmLayer = null, satLayer = null;
 let locMap = null, locLayer = null;
@@ -488,9 +489,9 @@ async function init() {
 
   /* records page filters */
   document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
-    b.addEventListener('click', () => setKindFilter(b.dataset.kind)));
-  on('btnFollowupFilter', 'click', toggleFollowFilter);
-  on('btnInvasiveFilter', 'click', toggleInvasiveFilter);
+    b.addEventListener('click', () => listFilterTap(b.dataset.kind)));
+  on('btnFollowupFilter', 'click', () => listFilterTap('follow'));
+  on('btnInvasiveFilter', 'click', () => listFilterTap('invasive'));
   on('fSearch', 'input', e => { fSearch = e.target.value.toLowerCase(); renderList(); });
   on('recordList', 'click', onListClick);
 
@@ -502,8 +503,8 @@ async function init() {
   on('btnPickHedge', 'click', () => choosePickMode('line'));
   document.querySelectorAll('#chipsMap [data-f]').forEach(b =>
     b.addEventListener('click', () => mapFilterTap(b.dataset.f)));
-  on('mapFollowChip', 'click', toggleFollowFilter);
-  on('mapInvasiveChip', 'click', toggleInvasiveFilter);
+  on('mapFollowChip', 'click', () => mapFilterTap('follow'));
+  on('mapInvasiveChip', 'click', () => mapFilterTap('invasive'));
   on('btnUndoVertex', 'click', undoVertex);
   on('btnClearShape', 'click', clearShape);
   on('btnPickDone', 'click', confirmPick);
@@ -743,7 +744,7 @@ function scrollAddPage() {
 
 /* ---------- Map filter chips (show-only + follow-up) ---------- */
 function mapFilterTap(f) {
-  if (f === 'all') mapKinds.clear();
+  if (f === 'all') { mapKinds.clear(); fFollowupOnly = false; fInvasiveOnly = false; }
   else if (mapKinds.has(f)) mapKinds.delete(f);
   else mapKinds.add(f);
   syncFilterChips();
@@ -756,8 +757,9 @@ function toggleInvasiveFilter() {
 function syncFilterChips() {
   document.querySelectorAll('#chipsMap [data-f]').forEach(b =>
     b.classList.toggle('active', b.dataset.f === 'all' ? mapKinds.size === 0 : mapKinds.has(b.dataset.f)));
-  $('mapFollowChip').classList.toggle('on', fFollowupOnly);
-  $('mapInvasiveChip').classList.toggle('on', fInvasiveOnly);
+  $('mapFollowChip').classList.toggle('on', mapKinds.has('follow'));
+  $('mapInvasiveChip').classList.toggle('on', mapKinds.has('invasive'));
+}
 }
 function toggleFollowFilter() {
   fFollowupOnly = !fFollowupOnly;
@@ -769,21 +771,17 @@ function loadMarkerVis() {
 }
 
 /* ---------- Records page filters ---------- */
-function setKindFilter(k) {
-  if (k === 'all') fKind = 'all';
-  else if (fKind === 'all') fKind = k;
-  else if (fKind.split(',').includes(k)) {
-    const rest = fKind.split(',').filter(x => x !== k);
-    fKind = rest.length ? rest.join(',') : 'all';
-  } else fKind = fKind + ',' + k;
+function listFilterTap(k) {
+  if (k === 'all') listKinds.clear();
+  else if (listKinds.has(k)) listKinds.delete(k);
+  else listKinds.add(k);
   syncChips(); renderList();
 }
 function syncChips() {
-  const on = fKind.split(',');
   document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
-    b.classList.toggle('active', b.dataset.kind === 'all' ? fKind === 'all' : on.includes(b.dataset.kind)));
-  $('btnFollowupFilter').classList.toggle('on', fFollowupOnly);
-  $('btnInvasiveFilter').classList.toggle('on', fInvasiveOnly);
+    b.classList.toggle('active', b.dataset.kind === 'all' ? listKinds.size === 0 : listKinds.has(b.dataset.kind)));
+  $('btnFollowupFilter').classList.toggle('on', listKinds.has('follow'));
+  $('btnInvasiveFilter').classList.toggle('on', listKinds.has('invasive'));
 }
 
 /* ---------- Add page: category controls ---------- */
@@ -1818,9 +1816,10 @@ function filteredRecords() {
   return records
     .filter(r => {
       const k = r.kind || 'plants';
-      if (fKind !== 'all' && !fKind.split(',').includes(k)) return false;
-      if (fFollowupOnly && !r.followup) return false;
-      if (fInvasiveOnly && !isHighImpact(r)) return false;
+      const shown = !listKinds.size || listKinds.has(k) ||
+        (listKinds.has('follow') && r.followup) ||
+        (listKinds.has('invasive') && isHighImpact(r));
+      if (!shown) return false;
       if (!fSearch) return true;
       return `${r.plant} ${r.latin || ''} ${r.common || ''} ${r.irish_name || ''} ${r.method} ${r.size || ''} ${r.notes}`.toLowerCase().includes(fSearch);
     })
@@ -2141,9 +2140,10 @@ function renderMapMarkers() {
   const withLoc = records.filter(r => r.lat != null && r.lon != null);
   for (const r of withLoc) {
     const k = r.kind || 'plants';
-    if (mapKinds.size && !mapKinds.has(k)) continue;
-    if (fFollowupOnly && !r.followup) continue;
-    if (fInvasiveOnly && !isHighImpact(r)) continue;
+    const shown = !mapKinds.size || mapKinds.has(k) ||
+      (mapKinds.has('follow') && r.followup) ||
+      (mapKinds.has('invasive') && isHighImpact(r));
+    if (!shown) continue;
     const st = styleFor(r);
     const open = () => { if (!pickMode) viewRecord(r.id); };
     if (r.poly && r.poly.length >= 3) {
