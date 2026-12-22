@@ -756,7 +756,6 @@ function syncFilterChips() {
   $('mapFollowChip').classList.toggle('on', mapKinds.has('follow'));
   $('mapInvasiveChip').classList.toggle('on', mapKinds.has('invasive'));
 }
-}
 function loadMarkerVis() {
   /* v63: filter is show-only via fKind; old saved pop-out state retired */
   try { localStorage.removeItem('farm-markervis'); } catch {}
