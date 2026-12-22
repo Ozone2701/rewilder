@@ -379,6 +379,14 @@
 
     <div class="card">
       <h3>Default map view</h3>
+      <label for="fBaseLayer">Default map layer</label>
+      <select id="fBaseLayer">
+        <option value="map">Map (OpenStreetMap)</option>
+        <option value="sat">Satellite (Esri)</option>
+        <option value="cyc">CyclOSM (paths &amp; terrain)</option>
+      </select>
+      <p class="hint">Used when the app opens. The layers button on the map cycles
+      Map → Satellite → CyclOSM → Map.</p>
       <div class="row2">
         <div>
           <label for="fViewWidth">Main map width (m)</label>
