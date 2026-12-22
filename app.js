@@ -1,15 +1,19 @@
 /* =====================================================================
-   Rewilder — app.js (v64)
+   Rewilder — app.js (v65)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v63: categories Trees/Plants/Fungi/Mushroom/Lichen; auto-category
    cross-reference; Irish names (hardcoded natives + GBIF); pick cluster
    mirrors hub cluster; Repeat on the floating bar; centre-on-location
    in the hub; GIS naming; simpler key test.
+   v65: GPS fires when Add opens and after Save; Add page scrolls to the
+   measure box when an area/hedge is attached; invasive badges on record
+   cards; plain-language invasive label on the record sheet; one-time
+   backfill of the high-impact flag.
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v64'; // shown in Settings — set by this file
+const APP_VERSION = 'v65'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -505,7 +509,8 @@ async function init() {
   /* hub cluster */
   on('hubCam', 'click', () => { identifyFromForm(); });
   on('hubList', 'click', () => showTab('list'));
-  on('hubAdd', 'click', () => showTab('add'));
+  /* v65: opening Add from + captures GPS automatically */
+  on('hubAdd', 'click', () => { showTab('add'); gpsForForm(); });
   on('hubCog', 'click', () => showTab('settings'));
   on('hubCentre', 'click', centreOnLocation);
 
@@ -674,6 +679,10 @@ async function refresh() {
     if (r.griis_high_impact != null && r.griis_high_impact_invasive == null) {
       r.griis_high_impact_invasive = r.griis_high_impact === true; changed = true;
     }
+    /* v65: one-time backfill of the high-impact flag (built-in list, works offline) */
+    if (r.griis_high_impact_invasive !== true && r.latin && highImpactFor(r.latin)) {
+      r.griis_high_impact_invasive = true; changed = true;
+    }
     if (changed) await dbPut(r);
   }
   renderList();
@@ -711,7 +720,23 @@ function showTab(name) {
     setTimeout(() => {
       try { ensureLocPreview(); updateLocPreview(); }
       catch (err) { console.error('preview map:', err); }
+      scrollAddPage();
     }, 80);
+  }
+}
+/* v65: Add page opens at the top, or at the open measure box when an
+   area / hedge line is attached */
+function scrollAddPage() {
+  const view = $('view-add');
+  if (!view) return;
+  const hasShape = (draftPoly && draftPoly.length >= 3) ||
+                   (draftLine && draftLine.length >= 2);
+  if (hasShape) {
+    expandMeasure();
+    const box = $('measureBox');
+    if (box) view.scrollTop = Math.max(0, box.offsetTop - 12);
+  } else {
+    view.scrollTop = 0;
   }
 }
 
@@ -1183,8 +1208,8 @@ function showInvasiveBanner(level) {
     el.hidden = false;
   } else if (level === 'reg') {
    el.textContent = 'On the Irish introduced & invasive register';
-    el.classList.add('reg');
-    el.hidden = false;
+   el.classList.add('reg');
+   el.hidden = false;
   } else {
     el.hidden = true;
   }
@@ -1255,7 +1280,7 @@ async function webFill(quiet) {
         plants.find(x => x.rank === 'SPECIES' &&
           normKey(x.canonicalName || '').includes(nq)) ||
         (s.results || []).find(x => vn(x).includes(nq));
-            if (hit) {
+      if (hit) {
         const vns = hit.vernacularNames || [];
         const matches = vns.filter(v => normKey(v.vernacularName) === nq);
         const rawVn = matches.find(v =>
@@ -1728,6 +1753,8 @@ async function saveRecord() {
     toast('Saved on this device');
     resetForm();
     await refresh();
+    /* v65: fresh GPS fix for the next record */
+    gpsForForm();
   } catch (err) {
     toast('Save failed: ' + err);
   }
@@ -1798,6 +1825,14 @@ function flagBadges(r) {
   if (r.firewood) out += '<span class="badge fire">Fire-wood</span>';
   return out;
 }
+/* v65: invasive flag on record cards — strongest label only */
+function invasiveBadge(r) {
+  const hi = (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
+  const intro = (r.griis_introduced ?? r.griis_invasive) === true;
+  if (hi) return '<span class="badge inv-high">High impact invasive</span>';
+  if (intro) return '<span class="badge inv-reg">Introduced</span>';
+  return '';
+}
 function idBadge(r) {
   if (!r.id_score) return '';
   return `<span class="badge">Pl@ntNet ${Math.round(r.id_score * 100)}%</span>`;
@@ -1822,14 +1857,13 @@ function renderList() {
     return;
   }
   $('recordList').innerHTML = items.map(r => {
-    const k = r.kind || 'plants';
     const methodTxt = r.method ? esc(r.method) : esc(kindLabel(r));
     const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant) +
       (r.irish_name ? ` <small>(${esc(r.irish_name)})</small>` : '');
     return `
     <div class="rec" data-id="${r.id}">
       <div class="rec-main" data-act="view">
-        <div class="rec-kicker">Record · ${esc(kindLabel(r))} ${flagBadges(r)}</div>
+        <div class="rec-kicker">Record · ${esc(kindLabel(r))} ${invasiveBadge(r)} ${flagBadges(r)}</div>
         <div class="rec-title">${title} ${floweringBadge(r)}
           ${(r.photos && r.photos.length) || r.photo ? `<span class="badge">${ICO.cam}</span>` : ''}
         </div>
@@ -1894,6 +1928,8 @@ function viewRecord(id) {
   const title = (r.common ? esc(r.common) + ' — ' : '') + esc(r.plant);
   const hi = (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
   const intro = (r.griis_introduced ?? r.griis_invasive) === true;
+  /* v65: plain-language label — strongest applicable only */
+  const invLabel = hi ? 'High impact invasive' : 'Introduced';
   $('modalBody').innerHTML = `
     <div class="rec-kicker">Record · ${esc(kindLabel(r))}</div>
     <h3>${title} ${kindBadge(r)} ${floweringBadge(r)} ${flagBadges(r)}</h3>
@@ -1905,8 +1941,7 @@ function viewRecord(id) {
       <tr><th>Colour</th><td>${esc(r.lichen_colour || '—')}</td></tr>` : ''}
       ${(hi || intro) ?
         `<tr><th style="color:var(--danger)">Invasive flag</th>` +
-        `<td style="color:var(--danger);font-weight:700">` +
-        `${hi ? 'griis_high_impact_invasive' : 'griis_introduced'}</td></tr>` : ''}
+        `<td style="color:var(--danger);font-weight:700">${invLabel}</td></tr>` : ''}
       <tr><th>GBIF</th><td>${r.gbif_id
         ? `${esc(r.gbif_id)} · ${linkify('https://www.gbif.org/species/' + r.gbif_id)}`
         : '—'}</td></tr>
