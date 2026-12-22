@@ -251,6 +251,9 @@ html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 .badge.mushroom { background: #f8c9a0; color: #8a3d12; }
 .badge.lichen { background: #cfe6e4; color: #2f6b66; }
 .badge.follow { background: #ffe0b2; color: #bf360c; }
+/* v65: invasive flag badges on record cards */
+.badge.inv-high { background: #f7d4d1; color: #a02c25; }
+.badge.inv-reg { background: #f7e8c8; color: #7a5a1e; }
 .badge.flower { background: #f8bbd0; color: #880e4f; }
 .badge.removed { background: #c8e6c9; color: #1b5e20; }
 .badge.fire { background: #ffccbc; color: #bf360c; }
