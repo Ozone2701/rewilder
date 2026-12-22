@@ -1259,7 +1259,7 @@ async function webFill(quiet) {
     let irish = '';
     try {
       const v = await fetch('https://api.gbif.org/v1/species/' + m.usageKey +
-        '/vernacularNames').then(r => r.json());
+        '/vernacularNames?limit=500').then(r => r.json());
       const en = (v.results || []).filter(x =>
         (x.language || '').toLowerCase() === 'en' && x.preferred !== false);
       if (!common && en.length) common = en[0].vernacularName;
