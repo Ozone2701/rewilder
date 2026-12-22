@@ -1212,8 +1212,12 @@ async function checkGriis(latin) {
 function showInvasiveBanner(level) {
   const el = $('griisBanner');
   if (!el) return;
-  el.classList.remove('high', 'reg');
-  if (level === 'high') {
+  el.classList.remove('high', 'reg', 'native');
+  if (level === 'native') {
+    el.textContent = '🌳 Native tree of Ireland';
+    el.classList.add('native');
+    el.hidden = false;
+  } else if (level === 'high') {
     el.textContent = '⚠ High impact invasive species';
     el.classList.add('high');
     el.hidden = false;
@@ -1235,6 +1239,12 @@ function highImpactFor(latin) {
     fromCommon.toLowerCase().replace(/[^a-z]+/g, ''));
 }
 async function runInvasiveChecks(latin) {
+  if (addKind === 'trees' && NATIVE_LATIN.has(latin)) {
+    showInvasiveBanner('native');
+    draftId = draftId || {};
+    draftId.native = true;
+    return;
+  }
   const high = highImpactFor(latin);
   if (high) showInvasiveBanner('high');
   const onReg = await checkGriis(latin);
@@ -1841,6 +1851,10 @@ function flagBadges(r) {
   return out;
 }
 /* v65: invasive flag on record cards — strongest label only */
+const NATIVE_LATIN = new Set(NATIVE_COMMONS.map(c => COMMON_TO_LATIN[c]).filter(Boolean));
+function isNativeTree(r) {
+  return (r.kind || 'plants') === 'trees' && NATIVE_LATIN.has(r.latin || r.plant);
+}
 function isHighImpact(r) {
   return (r.griis_high_impact_invasive ?? r.griis_high_impact) === true;
 }
@@ -1849,6 +1863,7 @@ function invasiveBadge(r) {
   const intro = (r.griis_introduced ?? r.griis_invasive) === true;
   if (hi) return '<span class="badge inv-high">High impact invasive</span>';
   if (intro) return '<span class="badge inv-reg">Introduced</span>';
+  if (isNativeTree(r)) return '<span class="badge native-tree">Native tree</span>';
   return '';
 }
 function idBadge(r) {
@@ -1961,6 +1976,8 @@ function viewRecord(id) {
       ${(hi || intro) ?
         `<tr><th style="color:var(--danger)">Invasive flag</th>` +
         `<td style="color:var(--danger);font-weight:700">${invLabel}</td></tr>` : ''}
+      ${isNativeTree(r) ?
+        `<tr><th>Native</th><td style="color:#2f5a35;font-weight:700">Native tree of Ireland</td></tr>` : ''}
       <tr><th>GBIF</th><td>${r.gbif_id
         ? `${esc(r.gbif_id)} · ${linkify('https://www.gbif.org/species/' + r.gbif_id)}`
         : '—'}</td></tr>
@@ -2450,6 +2467,7 @@ function featureProps(r) {
     gbif_id: r.gbif_id || '',
     griis_introduced: !!(r.griis_introduced ?? r.griis_invasive),
     griis_high_impact_invasive: !!(r.griis_high_impact_invasive ?? r.griis_high_impact),
+    native_tree: isNativeTree(r),
     growth_form: r.growth || '',
     lichen_colour: r.lichen_colour || '',
     flowering: !!r.flowering,
@@ -2515,7 +2533,7 @@ function exportCSV() {
   const head = ['id', 'kind', 'fungi_type', 'plant',
     'latin', 'latin_author', 'common_name', 'irish_name', 'family',
     'id_organ', 'id_score', 'id_source',
-    'gbif_id', 'griis_introduced', 'griis_high_impact_invasive',
+    'gbif_id', 'griis_introduced', 'griis_high_impact_invasive', 'native_tree',
     'growth_form', 'lichen_colour',
     'datetime', 'method', 'flowering',
     'health', 'health_other', 'size',
@@ -2532,6 +2550,8 @@ function exportCSV() {
     r.gbif_id || '',
     ((r.griis_introduced ?? r.griis_invasive) === true) ? 'yes' : 'no',
     ((r.griis_high_impact_invasive ?? r.griis_high_impact) === true) ? 'yes' : 'no',
+    isNativeTree(r) ? 'yes' : 'no',
+    r.growth || ''
     r.growth || '', r.lichen_colour || '',
     r.datetime, r.method,
     r.flowering ? 'yes' : 'no',
