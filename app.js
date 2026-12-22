@@ -1178,11 +1178,11 @@ function showInvasiveBanner(level) {
   if (!el) return;
   el.classList.remove('high', 'reg');
   if (level === 'high') {
-    el.textContent = '⚠ High-impact invasive species (griis_high_impact_invasive)';
+    el.textContent = '⚠ High impact invasive species';
     el.classList.add('high');
     el.hidden = false;
   } else if (level === 'reg') {
-    el.textContent = 'On the Irish introduced & invasive register (griis_introduced)';
+   el.textContent = 'On the Irish introduced & invasive register';
     el.classList.add('reg');
     el.hidden = false;
   } else {
