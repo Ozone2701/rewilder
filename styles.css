@@ -495,15 +495,16 @@ table.detail td { padding: 7px 0; }
   bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1001;
   display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
-/* v64: state-2 rows align with state-1's 3-column grid (centre empty) */
+/* v64: state-2 arc — ✓ ✕ centred pair on top, undo/trash spread below */
 #pickHub .row {
-  display: grid;
-  grid-template-columns: 48px 60px 48px;   /* matches hub-mini/hub-big slots */
-  gap: 12px;
-  align-items: center;
+  display: flex;
   justify-content: center;
+  align-items: center;
 }
-#pickHub .row .mbtn { width: 100%; min-width: 0; }
+#pickHub .row1 .mbtn { width: 48px; min-width: 48px; }
+#pickHub .row2 .mbtn { width: 48px; min-width: 48px; }
+#pickHub .row2 { gap: 120px; margin-top: 14px; }
+#pickHub .row1 { gap: 12px; }
 .pgreen {
   background: var(--green); border-color: var(--green-dark); color: #fff;
   box-shadow: 0 4px 14px rgba(36,59,40,.5);
