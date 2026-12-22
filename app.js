@@ -207,7 +207,7 @@ const CAT_META = {
 };
 const CAT_STYLE = {
   trees:    { stroke: '#5d8f60', fill: '#b7d6b2' },
-  plants:   { stroke: '#c62828', fill: '#f5b7b1' },
+  plants:   { stroke: '#c99700', fill: '#f8e39a' },
   fungi:    { stroke: '#a0785a', fill: '#dcc8b4' },
   lichen:   { stroke: '#4e8f8b', fill: '#bfe0de' }
 };
@@ -2112,7 +2112,9 @@ function onMapClick(e) {
   placePointMarker(e.latlng, null);
   toast('Pin placed — tap ✓ to add a record here.');
 }
+const INVASIVE_STYLE = { stroke: '#c62828', fill: '#f5b7b1' };
 function styleFor(r) {
+  if (isHighImpact(r)) return INVASIVE_STYLE;
   const s = CAT_STYLE[r.kind || 'plants'];
   return { stroke: r.followup ? FOLLOWUP_STROKE : s.stroke, fill: s.fill };
 }
