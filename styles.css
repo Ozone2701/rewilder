@@ -254,10 +254,7 @@ html[data-theme="dark"] .mchip.on { background: #14344f; }
 }
 .badge.invasive { background: #f7d4d1; color: #a02c25; }
 .badge.native { background: #dcecd8; color: #2f5a35; }
-.badge.nonnative { background: #f7e8c8; color: #7a5a1e; }
-.badge.wildflower { background: #ecdff5; color: #6a3e85; }
 .badge.fungi { background: #ecdfd5; color: #6e4a2e; }
-.badge.mushroom { background: #f8c9a0; color: #8a3d12; }
 .badge.lichen { background: #cfe6e4; color: #2f6b66; }
 .badge.follow { background: #e3f2fd; color: #0d47a1; }
 /* v65: invasive flag badges on record cards */
@@ -598,6 +595,14 @@ html[data-theme="dark"] .griis-banner.native { border-color: #8fd19a; color: #8f
   padding: 1px 5px;
 }
 .leaflet-control-attribution a { color: inherit; }
+/* ---------- v74: in-place Other typing box ---------- */
+.other-inline { display: flex; gap: 8px; align-items: center; }
+.other-inline input { flex: 1; min-width: 0; }
+.other-back {
+  flex: 0 0 auto; min-width: 44px; min-height: 44px; margin: 0;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--field); color: var(--danger); font-weight: 700;
+}
 /* ---------- v71: sharing — select bar, tick boxes, Shared chip + badge ---------- */
 .selbar { display: flex; gap: 8px; margin: 0 0 10px; }
 .selbar .btn { margin-top: 0; min-height: 44px; padding: 8px 10px; font-size: .92rem; }
