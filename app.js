@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v65)
+   Rewilder — app.js (v66)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v63: categories Trees/Plants/Fungi/Mushroom/Lichen; auto-category
@@ -13,7 +13,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v65'; // shown in Settings — set by this file
+const APP_VERSION = 'v66'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -203,14 +203,12 @@ const CAT_META = {
   trees:    { label: 'Tree' },
   plants:   { label: 'Plant' },
   fungi:    { label: 'Fungi' },
-  mushroom: { label: 'Mushroom' },
   lichen:   { label: 'Lichen' }
 };
 const CAT_STYLE = {
   trees:    { stroke: '#5d8f60', fill: '#b7d6b2' },
   plants:   { stroke: '#c62828', fill: '#f5b7b1' },
   fungi:    { stroke: '#a0785a', fill: '#dcc8b4' },
-  mushroom: { stroke: '#d96c2c', fill: '#f8c9a0' },
   lichen:   { stroke: '#4e8f8b', fill: '#bfe0de' }
 };
 const KINDS = Object.keys(CAT_META);
@@ -668,9 +666,7 @@ async function refresh() {
     let changed = false;
     const fixed = HEALTH_RENAME[r.health];
     if (fixed) { r.health = fixed; changed = true; }
-    if (r.kind === 'fungi' && r.fungi_type === 'Mushroom') {
-      r.kind = 'mushroom'; changed = true;
-    }
+    if (r.kind === 'mushroom') { r.kind = 'fungi'; changed = true; }
     if (OLD_KIND_MAP[r.kind]) { r.kind = OLD_KIND_MAP[r.kind]; changed = true; }
     /* move old griis field names to the new ones */
     if (r.griis_invasive != null && r.griis_introduced == null) {
@@ -780,7 +776,7 @@ function refreshKindControls() {
   const kind = addKind;
   document.querySelectorAll('#segKind button').forEach(x =>
     x.classList.toggle('active', x.dataset.k === kind));
-  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
+  const isFung = (kind === 'fungi' || kind === 'lichen');
 
   fillCommonSelect();
   fillLatinSelect();
@@ -941,7 +937,7 @@ function autoSwitchKind(name) {
   }
 }
 function updatePhotoHint() {
-  $('photoHint').hidden = !(addKind === 'fungi' || addKind === 'mushroom');
+  $('photoHint').hidden = !addKind === 'fungi';
 }
 function sizeVisibleNow() {
   const k = addKind;
@@ -1634,7 +1630,7 @@ function repeatLast() {
   $('fLichenColour').value = last.lichen_colour || '';
   $('fMethod').value = last.method || '';
   const k = last.kind || 'plants';
-  if (k !== 'fungi' && k !== 'mushroom' && k !== 'lichen') {
+  if (k !== 'fungi' && k !== 'lichen') {
     $('fFlowering').checked = !!last.flowering;
     $('fHealth').value = last.health || '';
     updateHealthOther();
@@ -1674,7 +1670,7 @@ async function saveRecord() {
     toast('A location is required — use GPS or Edit pin.');
     return;
   }
-  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
+  const isFung = (kind === 'fungi' || kind === 'lichen');
   if (isFung && photos.length === 0) {
     const ok = confirm('No photo attached. Identifications without photos are often wrong — ' +
       'only save without one if you are absolutely sure. Save anyway?');
@@ -1707,7 +1703,6 @@ async function saveRecord() {
     id: editingId || uid(),
     kind,
     fungi_type: kind === 'fungi' ? 'Fungi'
-      : kind === 'mushroom' ? 'Mushroom'
       : kind === 'lichen' ? 'Lichen' : '',
     plant, datetime,
     method: kind === 'plants' ? $('fMethod').value : '',
@@ -1811,7 +1806,7 @@ function kindBadge(r) {
 }
 function floweringBadge(r) {
   const k = r.kind || 'plants';
-  return (r.flowering && k !== 'fungi' && k !== 'mushroom' && k !== 'lichen')
+  return (r.flowering && k !== 'fungi' && k !== 'lichen')
     ? '<span class="badge flower">Flowering</span>' : '';
 }
 function flagBadges(r) {
@@ -1917,7 +1912,7 @@ function viewRecord(id) {
   const r = records.find(x => x.id === id);
   if (!r) return;
   const kind = r.kind || 'plants';
-  const isFung = (kind === 'fungi' || kind === 'mushroom' || kind === 'lichen');
+  const isFung = (kind === 'fungi' || kind === 'lichen');
   const photoList = r.photos || (r.photo ? [r.photo] : []);
   const locRow = r.poly
     ? `Drawn area${r.lat != null ? ` · centroid ${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}` : ''}`
@@ -1998,7 +1993,7 @@ function editRecord(id) {
   $('fLichenColour').value = r.lichen_colour || '';
   $('fMethod').value = r.method || '';
   const kind = r.kind || 'plants';
-  if (kind !== 'fungi' && kind !== 'mushroom' && kind !== 'lichen') {
+  if (kind !== 'fungi' && kind !== 'lichen') {
     $('fFlowering').checked = !!r.flowering;
     $('fHealth').value = r.health || '';
     updateHealthOther();
@@ -2565,7 +2560,7 @@ async function importBackup(e) {
     const exists = records.some(x => x.id === r.id);
     const clean = { ...r };
     if (OLD_KIND_MAP[clean.kind]) clean.kind = OLD_KIND_MAP[clean.kind];
-    if (clean.kind === 'fungi' && clean.fungi_type === 'Mushroom') clean.kind = 'mushroom';
+    if (clean.kind === 'mushroom') clean.kind = 'fungi';
     clean.photos = Array.isArray(r.photos) ? r.photos : (r.photo ? [r.photo] : []);
     delete clean.photo;
     if (HEALTH_RENAME[clean.health]) clean.health = HEALTH_RENAME[clean.health];
