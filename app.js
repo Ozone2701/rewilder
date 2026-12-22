@@ -579,6 +579,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 function syncThemeIcon() {
   const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   $('btnTheme').innerHTML = dark ? ICO.sun : ICO.moon;
 }
 function syncKeepNotesBox() {
