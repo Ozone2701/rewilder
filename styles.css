@@ -489,6 +489,40 @@ table.detail td { padding: 7px 0; }
 }
 .backbtn .i { width: 18px; height: 18px; margin: 0; }
 
+/* ---------- v63: pick cluster, centred side buttons, measure header ---------- */
+#pickHub {
+  position: absolute; left: 50%; transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 1001;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.pgreen {
+  background: var(--green); border-color: var(--green-dark); color: #fff;
+  box-shadow: 0 4px 14px rgba(36,59,40,.5);
+}
+.pgreen:active { background: var(--leaf); }
+/* side button bank: vertically centred on the screen */
+#mapBtns {
+  top: 50%;
+  transform: translateY(-50%);
+}
+/* 'Add area using map' beside the measure-box heading */
+.measurebox .mrow { display: flex; align-items: center; gap: 8px; }
+.measurebox .mrow .mtitle { flex: 1; }
+.mini-act {
+  flex: 0 0 auto; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--field); color: var(--ink);
+  font-weight: 700; font-size: .8rem;
+  min-height: 36px; padding: 4px 12px; margin: 0;
+}
+/* new category badges */
+.badge.trees { background: #dcecd8; color: #2f5a35; }
+.badge.plants { background: #ecdff5; color: #6a3e85; }
+/* floating bar: three buttons must fit an iPhone width */
+#saveFab .btn,
+#saveFab .btn.primary {
+  min-width: 104px; padding-left: 14px; padding-right: 14px;
+}
+
 /* ---------- v60: hub button + cluster (bottom centre) ---------- */
 #btnHub {
   position: absolute; left: 50%; transform: translateX(-50%);
