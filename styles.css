@@ -502,6 +502,7 @@ table.detail td { padding: 7px 0; }
 #pickHub .row2 {
   display: grid;
   grid-template-columns: 48px 60px 48px;   /* mini / big-slot / mini */
+  grid-template-rows: 60px;                /* same row height as state-1's big-button row */
   gap: 12px;
   justify-content: center;
   align-items: center;
