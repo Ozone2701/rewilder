@@ -750,19 +750,12 @@ function mapFilterTap(f) {
   syncFilterChips();
   renderMapMarkers();
 }
-function toggleInvasiveFilter() {
-  fInvasiveOnly = !fInvasiveOnly;
-  syncFilterChips(); syncChips(); renderList(); renderMapMarkers();
-}
 function syncFilterChips() {
   document.querySelectorAll('#chipsMap [data-f]').forEach(b =>
     b.classList.toggle('active', b.dataset.f === 'all' ? mapKinds.size === 0 : mapKinds.has(b.dataset.f)));
   $('mapFollowChip').classList.toggle('on', mapKinds.has('follow'));
   $('mapInvasiveChip').classList.toggle('on', mapKinds.has('invasive'));
 }
-function toggleFollowFilter() {
-  fFollowupOnly = !fFollowupOnly;
-  syncFilterChips(); syncChips(); renderList(); renderMapMarkers();
 }
 function loadMarkerVis() {
   /* v63: filter is show-only via fKind; old saved pop-out state retired */
