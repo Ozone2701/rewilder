@@ -172,7 +172,17 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 .mchip.active { background: var(--green); color: #fff; border-color: var(--green-dark); }
 .mchip.on { border-color: var(--orange); color: var(--orange); background: #fff3e0; }
 html[data-theme="dark"] .mchip.on { background: #4a2c14; }
-
+/* v66: coloured filter chips (match the markers) + follow-up / invasive highlights */
+#chipsMap .mchip[data-f="trees"].active, #chipsList .mchip[data-kind="trees"].active { background: #5d8f60; border-color: #3e6b44; color: #fff; }
+#chipsMap .mchip[data-f="plants"].active, #chipsList .mchip[data-kind="plants"].active { background: #c62828; border-color: #8e1b1b; color: #fff; }
+#chipsMap .mchip[data-f="fungi"].active, #chipsList .mchip[data-kind="fungi"].active { background: #a0785a; border-color: #7a5a40; color: #fff; }
+#chipsMap .mchip[data-f="lichen"].active, #chipsList .mchip[data-kind="lichen"].active { background: #4e8f8b; border-color: #386865; color: #fff; }
+#chipsMap .mchip.on { background: #fff3e0; border-color: var(--orange); color: var(--orange); }
+html[data-theme="dark"] #chipsMap .mchip.on { background: #4a2c14; }
+#chipsMap .mchip.inv-on, #chipsList .mchip.inv-on { background: #f7d4d1; border-color: #a02c25; color: #a02c25; }
+html[data-theme="dark"] #chipsMap .mchip.inv-on, html[data-theme="dark"] #chipsList .mchip.inv-on { background: #5a1f1a; border-color: #ff8a80; color: #ff8a80; }
+/* v66: Planted badge */
+.badge.planted { background: #dcecd8; color: #2f5a35; }
 .filters { margin-bottom: 12px; }
 
 .loccard { padding: 10px; }
