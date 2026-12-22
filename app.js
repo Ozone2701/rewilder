@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v74)
+   Rewilder — app.js (v75)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v74'; // shown in Settings — set by this file
+const APP_VERSION = 'v75'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -421,7 +421,15 @@ let addKind = 'trees';
 let fSearch = '';
 let mapKinds = new Set();
 let listKinds = new Set();
-let map = null, markerLayer = null, osmLayer = null, satLayer = null;
+let map = null, markerLayer = null, osmLayer = null, satLayer = null, cycLayer = null;
+/* v75: base layers cycle Map → Satellite → CyclOSM; default set in Settings */
+const LAYER_CYCLE = ['map', 'sat', 'cyc'];
+const LAYER_NAMES = { map: 'OpenStreetMap map', sat: 'Satellite imagery (Esri)', cyc: 'CyclOSM (paths & terrain)' };
+const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM' };
+function savedBaseLayer() {
+  const v = localStorage.getItem('farm-baselayer');
+  return LAYER_CYCLE.includes(v) ? v : 'map';
+}
 let locMap = null, locLayer = null;
 let pickMode = null;
 let pickOrigin = 'map';
@@ -582,6 +590,17 @@ async function init() {
     });
   }
   on('btnTestKey', 'click', testPlantnetKey);
+    /* v75: default base layer */
+  const baseIn = $('fBaseLayer');
+  if (baseIn) {
+    baseIn.value = savedBaseLayer();
+    baseIn.addEventListener('change', () => {
+      const v = LAYER_CYCLE.includes(baseIn.value) ? baseIn.value : 'map';
+      localStorage.setItem('farm-baselayer', v);
+      applyBaseLayer(v);
+      toast(`Default layer: ${LAYER_NAMES[v]}.`);
+    });
+  }
   const vwIn = $('fViewWidth'), mwIn = $('fMiniWidth');
   if (vwIn) {
     vwIn.value = localStorage.getItem('farm-vieww') || DEFAULT_VIEW_M;
@@ -2253,7 +2272,11 @@ function ensureMap() {
       maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
       attribution: 'Imagery &copy; Esri — Source: Esri, Maxar, Earthstar Geographics'
     });
-  osmLayer.addTo(map);
+  cycLayer = L.tileLayer('https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png', {
+    maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · style: CyclOSM'
+  });
+  applyBaseLayer(savedBaseLayer());
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
   map.on('dragstart', () => {
@@ -2264,16 +2287,21 @@ function ensureMap() {
   });
   renderMapMarkers();
 }
-function toggleBase() {
-  if (!osmLayer) ensureMap();
-  if (map.hasLayer(osmLayer)) {
-    map.removeLayer(osmLayer);
-    satLayer.addTo(map);
-    toast('Satellite imagery (Esri). Tap again for OpenStreetMap.');
-  } else {
-    map.removeLayer(satLayer);
-    osmLayer.addTo(map);
+function applyBaseLayer(which) {
+  if (!map || !osmLayer) return;
+  for (const l of [osmLayer, satLayer, cycLayer]) {
+    if (l && map.hasLayer(l)) map.removeLayer(l);
   }
+  if (which === 'sat') satLayer.addTo(map);
+  else if (which === 'cyc') cycLayer.addTo(map);
+  else osmLayer.addTo(map);
+}
+function toggleBase() {
+  if (!map) ensureMap();
+  const cur = map.hasLayer(satLayer) ? 'sat' : map.hasLayer(cycLayer) ? 'cyc' : 'map';
+  const next = LAYER_CYCLE[(LAYER_CYCLE.indexOf(cur) + 1) % LAYER_CYCLE.length];
+  applyBaseLayer(next);
+  toast(`${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % 3]]}.`);
 }
 function onMapClick(e) {
   if (Date.now() - markerTapAt < 400) return;
