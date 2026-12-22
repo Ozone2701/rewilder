@@ -507,6 +507,7 @@ table.detail td { padding: 7px 0; }
   align-items: center;
 }
 #pickHub .row2 .mbtn { width: 48px; min-width: 48px; height: 48px; }
+#pickHub .row2 .mbtn:nth-child(2) { grid-column: 3; }   /* trash = cog slot, middle stays empty */
 .pgreen {
   background: var(--green); border-color: var(--green-dark); color: #fff;
   box-shadow: 0 4px 14px rgba(36,59,40,.5);
