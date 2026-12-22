@@ -170,15 +170,15 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
   font-weight: 700; font-size: .85rem; min-height: 40px;
 }
 .mchip.active { background: var(--green); color: #fff; border-color: var(--green-dark); }
-.mchip.on { border-color: var(--orange); color: var(--orange); background: #fff3e0; }
-html[data-theme="dark"] .mchip.on { background: #4a2c14; }
+.mchip.on { border-color: #1565c0; color: #1565c0; background: #e3f2fd; }
+html[data-theme="dark"] .mchip.on { background: #14344f; }
 /* v66: coloured filter chips (match the markers) + follow-up / invasive highlights */
 #chipsMap .mchip[data-f="trees"].active, #chipsList .mchip[data-kind="trees"].active { background: #5d8f60; border-color: #3e6b44; color: #fff; }
 #chipsMap .mchip[data-f="plants"].active, #chipsList .mchip[data-kind="plants"].active { background: #e6a817; border-color: #b5830a; color: #fff; }
 #chipsMap .mchip[data-f="fungi"].active, #chipsList .mchip[data-kind="fungi"].active { background: #a0785a; border-color: #7a5a40; color: #fff; }
 #chipsMap .mchip[data-f="lichen"].active, #chipsList .mchip[data-kind="lichen"].active { background: #4e8f8b; border-color: #386865; color: #fff; }
-#chipsMap .mchip.on { background: #fff3e0; border-color: var(--orange); color: var(--orange); }
-html[data-theme="dark"] #chipsMap .mchip.on { background: #4a2c14; }
+#chipsMap .mchip.on { background: #e3f2fd; border-color: #1565c0; color: #1565c0; }
+html[data-theme="dark"] #chipsMap .mchip.on { background: #14344f; }
 #chipsMap .mchip.inv-on, #chipsList .mchip.inv-on { background: #f7d4d1; border-color: #a02c25; color: #a02c25; }
 html[data-theme="dark"] #chipsMap .mchip.inv-on, html[data-theme="dark"] #chipsList .mchip.inv-on { background: #5a1f1a; border-color: #ff8a80; color: #ff8a80; }
 /* v66: Planted badge */
@@ -260,7 +260,7 @@ html[data-theme="dark"] #chipsMap .mchip.inv-on, html[data-theme="dark"] #chipsL
 .badge.fungi { background: #ecdfd5; color: #6e4a2e; }
 .badge.mushroom { background: #f8c9a0; color: #8a3d12; }
 .badge.lichen { background: #cfe6e4; color: #2f6b66; }
-.badge.follow { background: #ffe0b2; color: #bf360c; }
+.badge.follow { background: #e3f2fd; color: #0d47a1; }
 /* v65: invasive flag badges on record cards */
 .badge.inv-high { background: #f7d4d1; color: #a02c25; }
 .badge.inv-reg { background: #f7e8c8; color: #7a5a1e; }
