@@ -2113,6 +2113,7 @@ function onMapClick(e) {
     return;
   }
   /* v60: any map tap drops a neutral pin and opens the confirm cluster */
+  pickOrigin = 'map';
   setPickMode('point');
   placePointMarker(e.latlng, null);
   toast('Pin placed — tap ✓ to add a record here.');
@@ -2134,7 +2135,10 @@ function renderMapMarkers() {
       (mapKinds.has('invasive') && isHighImpact(r));
     if (!shown) continue;
     const st = styleFor(r);
-    const open = () => { if (!pickMode) viewRecord(r.id); };
+    const open = (e) => {
+      if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+      if (!pickMode) viewRecord(r.id);
+    };
     if (r.poly && r.poly.length >= 3) {
       L.polygon(r.poly, {
         color: st.stroke, fillColor: st.fill, fillOpacity: 0.4, weight: 2
