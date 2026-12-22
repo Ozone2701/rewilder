@@ -799,7 +799,10 @@ function fillCommonSelect() {
   const prev = commonName();
   sel.innerHTML = '';
   sel.append(new Option('Select', ''));
-  for (const s of commonListFor(addKind)) sel.append(new Option(s, s));
+  for (const s of commonListFor(addKind).slice().sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: 'base' }))) {
+    sel.append(new Option(s, s));
+  }
   sel.append(new Option('Other…', COMMON_OTHER));
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
   syncCommonOtherVisibility();
@@ -810,7 +813,10 @@ function fillLatinSelect() {
   const prev = latinName();
   sel.innerHTML = '';
   sel.append(new Option('Select', ''));
-  for (const s of latinListFor(addKind)) sel.append(new Option(s, s));
+  for (const s of latinListFor(addKind).slice().sort((a, b) =>
+      a.localeCompare(b, undefined, { sensitivity: 'base' }))) {
+    sel.append(new Option(s, s));
+  }
   sel.append(new Option('Other…', LATIN_OTHER));
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
   syncLatinOtherVisibility();
