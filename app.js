@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v73)
+   Rewilder — app.js (v74)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v73'; // shown in Settings — set by this file
+const APP_VERSION = 'v74'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -444,7 +444,6 @@ async function init() {
   showTab('map');
 
   fillMethod();
-  for (const p of PLANT_SUGGESTIONS) $('latinList').append(new Option(p));
   for (const u of UNITS) $('fUnit').append(new Option(u, u));
   refreshKindControls();
 
@@ -475,6 +474,15 @@ async function init() {
     }));
   on('fCommon', 'change', onCommonPick);
   on('fLatin', 'change', onLatinPick);
+  /* v74: ✕ returns from the in-place typing box to the dropdown list */
+  on('btnCommonBack', 'click', () => {
+    $('fCommonOther').value = ''; $('fCommon').value = '';
+    syncCommonOtherVisibility();
+  });
+  on('btnLatinBack', 'click', () => {
+    $('fLatinOther').value = ''; $('fLatin').value = '';
+    syncLatinOtherVisibility();
+  });
   on('fFollowup', 'change', updateFollowDateVisibility);
   on('locStatus', 'click', e => {
     if (e.target && e.target.closest('.locclear')) clearDraftLocation();
@@ -609,6 +617,25 @@ async function init() {
   updateCentreStatus();
   syncSelBar();
 }
+/* v74: swipe in from the left edge (30px) goes back to the map.
+   Not on the map page; disabled while drawing or in a modal. */
+let swipeStart = null;
+document.addEventListener('touchstart', (e) => {
+  swipeStart = null;
+  if (curTab === 'map' || pickMode || setCentreMode || !$('viewModal').hidden) return;
+  const t = e.touches[0];
+  if (t.clientX <= 30) swipeStart = { x: t.clientX, y: t.clientY, t: Date.now() };
+}, { passive: true });
+document.addEventListener('touchend', (e) => {
+  if (!swipeStart) return;
+  const s = swipeStart; swipeStart = null;
+  const t = e.changedTouches[0];
+  const dx = t.clientX - s.x, dy = Math.abs(t.clientY - s.y);
+  if (s.x <= 30 && dx > 60 && dx > dy * 2 && (Date.now() - s.t) < 600) {
+    if (curTab === 'add') { resetForm(); showTab('map'); }
+    else showTab('map');
+  }
+}, { passive: true });
 document.addEventListener('DOMContentLoaded', () => {
   init().catch(err => {
     console.error('Rewilder startup error:', err);
@@ -718,6 +745,13 @@ async function refresh() {
     }
     if (r.griis_high_impact_invasive !== true && r.latin && highImpactFor(r.latin)) {
       r.griis_high_impact_invasive = true; changed = true;
+    }
+    /* v74: drop broken old GBIF links (undefined / NaN / null) from Notes */
+    if (r.notes && /gbif\.org\/species\/(undefined|NaN|null)/i.test(r.notes)) {
+      const cleaned = r.notes.split('\n')
+        .filter(s => !/^https?:\/\/(www\.)?gbif\.org\/species\/(undefined|NaN|null)\s*$/i.test(s.trim()))
+        .join('\n').trim();
+      if (cleaned !== r.notes) { r.notes = cleaned; changed = true; }
     }
     if (changed) await dbPut(r);
   }
@@ -873,6 +907,9 @@ function fillCommonSelect() {
     sel.append(new Option(s, s));
   }
   sel.append(new Option('Other…', COMMON_OTHER));
+  const dl = $('commonList');
+  if (dl) { dl.innerHTML = ''; for (const o of [...sel.options])
+    if (o.value && o.value !== COMMON_OTHER) dl.append(new Option(o.value)); }
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
   syncCommonOtherVisibility();
 }
@@ -887,14 +924,23 @@ function fillLatinSelect() {
     sel.append(new Option(s, s));
   }
   sel.append(new Option('Other…', LATIN_OTHER));
+  const dl = $('latinList');
+  if (dl) { dl.innerHTML = ''; for (const o of [...sel.options])
+    if (o.value && o.value !== LATIN_OTHER) dl.append(new Option(o.value)); }
   if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
   syncLatinOtherVisibility();
 }
 function syncCommonOtherVisibility() {
-  if ($('commonOtherWrap')) $('commonOtherWrap').hidden = ($('fCommon').value !== COMMON_OTHER);
+  const other = ($('fCommon').value === COMMON_OTHER);
+  if ($('commonOtherWrap')) $('commonOtherWrap').hidden = !other;
+  const sel = $('fCommon');
+  if (sel) sel.hidden = other; /* typing box replaces the list in place */
 }
 function syncLatinOtherVisibility() {
-  if ($('latinOtherWrap')) $('latinOtherWrap').hidden = ($('fLatin').value !== LATIN_OTHER);
+  const other = ($('fLatin').value === LATIN_OTHER);
+  if ($('latinOtherWrap')) $('latinOtherWrap').hidden = !other;
+  const sel = $('fLatin');
+  if (sel) sel.hidden = other;
 }
 function commonName() {
   const sel = $('fCommon');
@@ -1634,9 +1680,13 @@ function repeatLast() {
   setCommonValue(last.common || '');
   setLatinValue(last.plant || '');
   $('fIrish').value = last.irish_name || '';
-  showInvasiveBanner(
-    (last.griis_high_impact_invasive || last.griis_high_impact) ? 'high'
-      : ((last.griis_introduced || last.griis_invasive) ? 'reg' : null));
+    if (addKind === 'trees' && NATIVE_LATIN.has(last.latin || last.plant)) {
+    showInvasiveBanner('native');
+  } else {
+    showInvasiveBanner(
+      (last.griis_high_impact_invasive || last.griis_high_impact) ? 'high'
+        : ((last.griis_introduced || last.griis_invasive) ? 'reg' : null));
+  }
   $('fGrowth').value = last.growth || '';
   $('fLichenColour').value = last.lichen_colour || '';
   $('fMethod').value = last.method || '';
@@ -2136,9 +2186,13 @@ function editRecord(id) {
   setCommonValue(r.common || '');
   setLatinValue(r.plant || '');
   $('fIrish').value = r.irish_name || '';
-  showInvasiveBanner(
-    ((r.griis_high_impact_invasive ?? r.griis_high_impact) === true) ? 'high'
-      : (((r.griis_introduced ?? r.griis_invasive) === true) ? 'reg' : null));
+    if (addKind === 'trees' && NATIVE_LATIN.has(r.latin || r.plant)) {
+    showInvasiveBanner('native');
+  } else {
+    showInvasiveBanner(
+      ((r.griis_high_impact_invasive ?? r.griis_high_impact) === true) ? 'high'
+        : (((r.griis_introduced ?? r.griis_invasive) === true) ? 'reg' : null));
+  }
   $('fGrowth').value = r.growth || '';
   $('fLichenColour').value = r.lichen_colour || '';
   $('fMethod').value = r.method || '';
@@ -2698,8 +2752,7 @@ function askOwnBackup(fileName) {
   return new Promise((resolve) => {
     const isOwn = confirm(
       `Restore "${fileName}"\n\nTap OK if this is YOUR OWN backup (records keep their current marks).\n\n` +
-      'Tap Cancel if it came from someone else (its records will be marked "Shared by ' +
-      (myName() || '…') + '").');
+      'Tap Cancel if it came from someone else (its records will be marked "Shared").');
     resolve(isOwn);
   });
 }
@@ -2726,7 +2779,7 @@ async function importBackup(e) {
     if (HEALTH_RENAME[clean.health]) clean.health = HEALTH_RENAME[clean.health];
     if (!own) {
       clean.shared = true;
-      clean.shared_by = (data.shared_by || myName() || '').toString();
+      clean.shared_by = (data.shared_by || '').toString().trim();
       clean.shared_on = clean.shared_on || today;
     }
     clean.updatedAt = today;
