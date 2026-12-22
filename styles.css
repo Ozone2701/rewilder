@@ -174,7 +174,7 @@ input[type="datetime-local"]::-webkit-date-and-time-value { text-align: left; }
 html[data-theme="dark"] .mchip.on { background: #4a2c14; }
 /* v66: coloured filter chips (match the markers) + follow-up / invasive highlights */
 #chipsMap .mchip[data-f="trees"].active, #chipsList .mchip[data-kind="trees"].active { background: #5d8f60; border-color: #3e6b44; color: #fff; }
-#chipsMap .mchip[data-f="plants"].active, #chipsList .mchip[data-kind="plants"].active { background: #c62828; border-color: #8e1b1b; color: #fff; }
+#chipsMap .mchip[data-f="plants"].active, #chipsList .mchip[data-kind="plants"].active { background: #e6a817; border-color: #b5830a; color: #fff; }
 #chipsMap .mchip[data-f="fungi"].active, #chipsList .mchip[data-kind="fungi"].active { background: #a0785a; border-color: #7a5a40; color: #fff; }
 #chipsMap .mchip[data-f="lichen"].active, #chipsList .mchip[data-kind="lichen"].active { background: #4e8f8b; border-color: #386865; color: #fff; }
 #chipsMap .mchip.on { background: #fff3e0; border-color: var(--orange); color: var(--orange); }
