@@ -1871,7 +1871,7 @@ function countText(r) {
 function syncSelBar() {
   const bar = $('selBar');
   if (!bar) return;
-  bar.hidden = !selectMode;
+  bar.hidden = false;
   const t = $('btnSelectToggle');
   if (t) t.textContent = selectMode ? 'Done' : 'Select';
   const s = $('btnShareSel');
