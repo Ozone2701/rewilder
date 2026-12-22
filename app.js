@@ -2102,6 +2102,7 @@ function toggleBase() {
   }
 }
 function onMapClick(e) {
+  if (Date.now() - markerTapAt < 400) return;
   if (setCentreMode) {
     placePointMarker(e.latlng, null);
     toast('Centre pin placed — tap ✓ to save it as the default, or ✕ to cancel.');
@@ -2118,6 +2119,7 @@ function onMapClick(e) {
   placePointMarker(e.latlng, null);
   toast('Pin placed — tap ✓ to add a record here.');
 }
+let markerTapAt = 0;
 const INVASIVE_STYLE = { stroke: '#c62828', fill: '#f5b7b1' };
 function styleFor(r) {
   if (isHighImpact(r)) return INVASIVE_STYLE;
@@ -2137,6 +2139,7 @@ function renderMapMarkers() {
     const st = styleFor(r);
     const open = (e) => {
       if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
+      markerTapAt = Date.now();
       if (!pickMode) viewRecord(r.id);
     };
     if (r.poly && r.poly.length >= 3) {
