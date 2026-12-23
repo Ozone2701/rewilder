@@ -595,6 +595,39 @@ html[data-theme="dark"] .griis-banner.native { border-color: #8fd19a; color: #8f
   padding: 1px 5px;
 }
 .leaflet-control-attribution a { color: inherit; }
+/* ---------- v85: historic overlay button + transparency slider ---------- */
+#histSlider {
+  position: absolute; right: 74px; z-index: 1001;
+  top: calc(64px + env(safe-area-inset-top));
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--glass-line); border-radius: 12px;
+  background: var(--glass);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  box-shadow: 0 1px 6px rgba(0,0,0,.30);
+  max-width: calc(100vw - 100px);
+}
+#histSlider .hs-label { font-weight: 700; font-size: .8rem; color: var(--ink); white-space: nowrap; }
+#histSlider .hs-pct { font-weight: 700; font-size: .8rem; color: var(--ink); min-width: 34px; text-align: right; }
+#histSlider input[type="range"] {
+  -webkit-appearance: none; appearance: none;
+  width: 140px; height: 6px; border-radius: 3px;
+  background:
+    linear-gradient(to right, transparent 0, transparent calc(50% - 1px), var(--ink) calc(50% - 1px), var(--ink) calc(50% + 1px), transparent calc(50% + 1px), transparent 100%),
+    var(--line);
+  outline: none;
+}
+#histSlider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--green); border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.4);
+}
+#histSlider .hs-close {
+  min-width: 36px; min-height: 36px; padding: 0; margin: 0;
+  border: 1px solid var(--glass-line); border-radius: 8px;
+  background: var(--field); color: var(--danger); font-weight: 700;
+}
 /* ---------- v81: historic-selected indicator ---------- */
 #mapBtns .histbadge {
   display: flex; align-items: center; justify-content: center;
