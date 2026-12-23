@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v78)
+   Rewilder — app.js (v80)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v78'; // shown in Settings — set by this file
+const APP_VERSION = 'v80'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -485,6 +485,27 @@ let markerTapAt = 0;
 let selectMode = false;
 let selIds = new Set();
 let pendingImport = null;
+/* v80: hidden record categories (viewing preference only; Add page unaffected) */
+const CAT_IDS = { trees: 'showTrees', plants: 'showPlants', fungi: 'showFungi', lichen: 'showLichen' };
+let hiddenKinds = new Set();
+function loadHiddenKinds() {
+  try { hiddenKinds = new Set(JSON.parse(localStorage.getItem('farm-hidecats') || '[]')); }
+  catch { hiddenKinds = new Set(); }
+  for (const k of KINDS) if (!hiddenKinds.has(k)) { /* keep only valid kinds */ }
+  hiddenKinds = new Set([...hiddenKinds].filter(k => KINDS.includes(k)));
+}
+function saveHiddenKinds() {
+  localStorage.setItem('farm-hidecats', JSON.stringify([...hiddenKinds]));
+}
+function syncCatBoxes() {
+  for (const [kind, id] of Object.entries(CAT_IDS)) {
+    const el = $(id);
+    if (el) el.checked = !hiddenKinds.has(kind);
+  }
+}
+function isKindHidden(r) {
+  return hiddenKinds.has(r.kind || 'plants');
+}
 
 /* ---------- Init ---------- */
 async function init() {
@@ -576,6 +597,29 @@ async function init() {
     syncSelBar();
   });
   on('btnSelectToggle', 'click', toggleSelectMode);
+  /* v80: category show/hide boxes */
+  loadHiddenKinds();
+  syncCatBoxes();
+  for (const id of Object.values(CAT_IDS)) {
+    on(id, 'change', () => {
+      const kind = Object.keys(CAT_IDS).find(k => CAT_IDS[k] === id);
+      if ($(id).checked) hiddenKinds.delete(kind);
+      else {
+        const visible = KINDS.filter(k => !hiddenKinds.has(k) || k !== kind);
+        if (visible.length === 0) {
+          $(id).checked = true;
+          toast('At least one category must stay on.');
+          return;
+        }
+        hiddenKinds.add(kind);
+      }
+      saveHiddenKinds();
+      syncFilterChips();
+      syncChips();
+      renderList();
+      renderMapMarkers();
+    });
+  }
   on('btnSelectAll', 'click', selectAllVisible);
   on('btnShareSel', 'click', openShareMenu);
 
@@ -880,8 +924,10 @@ function mapFilterTap(f) {
   renderMapMarkers();
 }
 function syncFilterChips() {
-  document.querySelectorAll('#chipsMap [data-f]').forEach(b =>
-    b.classList.toggle('active', b.dataset.f === 'all' ? mapKinds.size === 0 : mapKinds.has(b.dataset.f)));
+  document.querySelectorAll('#chipsMap [data-f]').forEach(b => {
+    b.classList.toggle('active', b.dataset.f === 'all' ? mapKinds.size === 0 : mapKinds.has(b.dataset.f));
+    if (b.dataset.f !== 'all') b.hidden = hiddenKinds.has(b.dataset.f); /* v80 */
+  });
   $('mapFollowChip').classList.toggle('on', mapKinds.has('follow'));
   $('mapInvasiveChip').classList.toggle('on', mapKinds.has('invasive'));
   $('mapSharedChip').classList.toggle('on', mapKinds.has('shared'));
@@ -893,8 +939,10 @@ function listFilterTap(k) {
   syncChips(); renderList();
 }
 function syncChips() {
-  document.querySelectorAll('#chipsList [data-kind]').forEach(b =>
-    b.classList.toggle('active', b.dataset.kind === 'all' ? listKinds.size === 0 : listKinds.has(b.dataset.kind)));
+  document.querySelectorAll('#chipsList [data-kind]').forEach(b => {
+    b.classList.toggle('active', b.dataset.kind === 'all' ? listKinds.size === 0 : listKinds.has(b.dataset.kind));
+    if (b.dataset.kind !== 'all') b.hidden = hiddenKinds.has(b.dataset.kind); /* v80 */
+  });
   $('btnFollowupFilter').classList.toggle('on', listKinds.has('follow'));
   $('btnInvasiveFilter').classList.toggle('on', listKinds.has('invasive'));
   $('btnSharedFilter').classList.toggle('on', listKinds.has('shared'));
@@ -2020,11 +2068,12 @@ function renderList() {
     const sel = selectMode
       ? `<label class="rec-sel"><input type="checkbox" data-sel="${esc(r.id)}"${selIds.has(r.id) ? ' checked' : ''}></label>`
       : '';
+    const dim = isKindHidden(r); /* v80 */
     return `
-    <div class="rec${selIds.has(r.id) ? ' picked' : ''}" data-id="${esc(r.id)}">
+    <div class="rec${selIds.has(r.id) ? ' picked' : ''}${dim ? ' dimmed' : ''}" data-id="${esc(r.id)}">
       ${sel}
       <div class="rec-main" data-act="view">
-        <div class="rec-kicker">Record · ${esc(kindLabel(r))} ${invasiveBadge(r)} ${sharedBadge(r)} ${flagBadges(r)}</div>
+       <div class="rec-kicker">Record · ${esc(kindLabel(r))} ${invasiveBadge(r)} ${sharedBadge(r)} ${flagBadges(r)}${dim ? ' <span class="badge dim">Hidden</span>' : ''}</div>
         <div class="rec-title">${title} ${floweringBadge(r)}
           ${(r.photos && r.photos.length) || r.photo ? `<span class="badge">${ICO.cam}</span>` : ''}
         </div>
@@ -2403,6 +2452,7 @@ function renderMapMarkers() {
   const withLoc = records.filter(r => r.lat != null && r.lon != null);
   for (const r of withLoc) {
     if (!passesTicks(r, mapKinds)) continue;
+    if (isKindHidden(r)) continue; /* v80 */
     const st = styleFor(r);
     const open = (e) => {
       if (e && e.originalEvent) L.DomEvent.stopPropagation(e.originalEvent);
