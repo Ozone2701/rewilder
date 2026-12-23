@@ -724,6 +724,8 @@ async function init() {
   updateCentreStatus();
   syncSelBar();
   selectedLayer = savedBaseLayer(); /* v81 */
+  syncHistBadge();
+  if (map) setTimeout(histZoomCheck, 300); /* v82: catch "opened already below z13" */
 }
 /* v74: swipe in from the left edge (30px) goes back to the map.
    Not on the map page; disabled while drawing or in a modal. */
