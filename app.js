@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v80)
+   Rewilder — app.js (v81)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v80'; // shown in Settings — set by this file
+const APP_VERSION = 'v81'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -683,6 +683,9 @@ async function init() {
       const v = LAYER_CYCLE.includes(baseIn.value) ? baseIn.value : 'map';
       localStorage.setItem('farm-baselayer', v);
       applyBaseLayer(v);
+            selectedLayer = v; /* v81 */
+      autoOsm = false;
+      syncHistBadge();
       toast(`Default layer: ${LAYER_NAMES[v]}.`);
     });
   }
@@ -720,6 +723,7 @@ async function init() {
   syncFilterChips();
   updateCentreStatus();
   syncSelBar();
+  selectedLayer = savedBaseLayer(); /* v81 */
 }
 /* v74: swipe in from the left edge (30px) goes back to the map.
    Not on the map page; disabled while drawing or in a modal. */
@@ -2397,7 +2401,27 @@ function ensureMap() {
   });
   renderMapMarkers();
 }
-/* v79: on the historic layer, warn once when zoomed out past zoom 13 */
+/* v81: historic layer auto-switches to OSM below zoom 13 and back */
+let selectedLayer = 'map';
+let autoOsm = false;
+function syncHistBadge() {
+  const b = $('histBadge');
+  if (b) b.hidden = (selectedLayer !== 'hist');
+}
+function onMapZoom() {
+  if (curTab !== 'map' || !map || selectedLayer !== 'hist') { autoOsm = false; return; }
+  const below = map.getZoom() < 13;
+  if (below && !autoOsm) {
+    autoOsm = true;
+    applyBaseLayer('map');
+    toast('Zoomed out — showing OpenStreetMap. Zoom in for the historic map.');
+  } else if (!below && autoOsm) {
+    autoOsm = false;
+    applyBaseLayer('hist');
+    toast('Historic maps restored.');
+  }
+}
+function applyBaseLayer(which) {
 let histZoomWarned = false;
 function onMapZoom() {
   if (curTab !== 'map' || !histLayer || !map.hasLayer(histLayer)) return;
@@ -2427,11 +2451,13 @@ function toggleBase() {
     : (histLayer && map.hasLayer(histLayer)) ? 'hist' : 'map';
   const next = LAYER_CYCLE[(LAYER_CYCLE.indexOf(cur) + 1) % LAYER_CYCLE.length];
   applyBaseLayer(next);
+    selectedLayer = next; /* v81 */
+  autoOsm = false;
   const after = LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % LAYER_CYCLE.length];
-  /* v79: warn that the historic layer only exists at zoom 13+ */
   toast(next === 'hist'
     ? `${LAYER_NAMES[next]} — zoom in for detail (available from ~5 km width). Tap again for ${LAYER_LABELS[after]}.`
     : `${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
+  syncHistBadge();
 }
 function onMapClick(e) {
   if (Date.now() - markerTapAt < 400) return;
