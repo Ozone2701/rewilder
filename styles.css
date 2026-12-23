@@ -595,6 +595,18 @@ html[data-theme="dark"] .griis-banner.native { border-color: #8fd19a; color: #8f
   padding: 1px 5px;
 }
 .leaflet-control-attribution a { color: inherit; }
+/* ---------- v81: historic-selected indicator ---------- */
+#mapBtns .histbadge {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 26px; min-width: 26px; padding: 2px;
+  border: 1px solid var(--glass-line); border-radius: 8px;
+  background: var(--glass); color: var(--ink);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+  box-shadow: 0 1px 6px rgba(0,0,0,.30);
+  margin: 0 auto;
+}
+#mapBtns .histbadge .i { width: 16px; height: 16px; margin: 0; }
 /* ---------- v80: faded cards for hidden categories ---------- */
 .rec.dimmed { opacity: .45; }
 .badge.dim { background: #e0e0e0; color: #616161; }
