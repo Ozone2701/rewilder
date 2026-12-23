@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v76)
+   Rewilder — app.js (v77)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v76'; // shown in Settings — set by this file
+const APP_VERSION = 'v77'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -428,10 +428,45 @@ const LAYER_NAMES = { map: 'OpenStreetMap map', sat: 'Satellite imagery (Esri)',
 const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM', hist: 'Historic 6"' };
 /* v76: NLS 6-inch 1st-edition county tilesets (Web Mercator, z13–20, CC-BY).
    Laois=queens, Offaly=kings, Derry=londonderry (historic county names). */
-const NLS_COUNTIES = ['antrim','armagh','carlow','cavan','clare','cork','londonderry',
-  'donegal','down','dublin','fermanagh','galway','kerry','kildare','kilkenny','queens',
-  'leitrim','limerick','longford','louth','mayo','meath','monaghan','kings','roscommon',
-  'sligo','tipperary','tyrone','waterford','westmeath','wexford','wicklow'];
+/* Each county gets a bounding box so only counties under the visible
+   screen request tiles — without this, iOS Safari runs out of memory
+   (32 layers × every visible tile) and the page crashes to black.
+   Boxes are padded generously; outside a county's real tiles the
+   server returns nothing, which renders as transparent (errorTileUrl). */
+const NLS_COUNTIES = [
+  { c: 'antrim',      b: [[55.33, -6.70], [54.45, -5.60]] },
+  { c: 'armagh',      b: [[54.53, -6.90], [54.00, -6.23]] },
+  { c: 'carlow',      b: [[52.94, -7.14], [52.44, -6.46]] },
+  { c: 'cavan',       b: [[54.32, -8.07], [53.76, -6.74]] },
+  { c: 'clare',       b: [[53.18, -9.96], [52.54, -8.26]] },
+  { c: 'cork',        b: [[52.41, -10.28], [51.40, -7.73]] },
+  { c: 'londonderry', b: [[55.25, -7.55], [54.69, -6.49]] },
+  { c: 'donegal',     b: [[55.43, -8.87], [54.43, -6.83]] },
+  { c: 'down',        b: [[54.71, -6.45], [54.00, -5.34]] },
+  { c: 'dublin',      b: [[53.67, -6.55], [53.17, -5.99]] },
+  { c: 'fermanagh',   b: [[54.67, -8.35], [54.05, -7.00]] },
+  { c: 'galway',      b: [[53.66, -10.66], [53.05, -8.19]] },
+  { c: 'kerry',       b: [[52.61, -10.76], [51.69, -9.29]] },
+  { c: 'kildare',     b: [[53.51, -7.15], [52.79, -6.59]] },
+  { c: 'kilkenny',    b: [[52.86, -7.85], [52.19, -6.89]] },
+  { c: 'queens',      b: [[53.21, -7.85], [52.59, -6.99]] },
+  { c: 'leitrim',     b: [[54.41, -8.36], [53.79, -7.19]] },
+  { c: 'limerick',    b: [[52.81, -9.51], [52.19, -8.09]] },
+  { c: 'longford',    b: [[53.91, -8.20], [53.39, -7.29]] },
+  { c: 'louth',       b: [[54.26, -6.75], [53.69, -5.99]] },
+  { c: 'mayo',        b: [[54.46, -10.26], [53.59, -8.89]] },
+  { c: 'meath',       b: [[53.96, -7.35], [53.39, -6.19]] },
+  { c: 'monaghan',    b: [[54.51, -7.35], [53.79, -6.39]] },
+  { c: 'kings',       b: [[53.56, -8.10], [52.84, -7.04]] },
+  { c: 'roscommon',   b: [[54.01, -8.71], [53.39, -7.69]] },
+  { c: 'sligo',       b: [[54.51, -9.31], [53.84, -8.14]] },
+  { c: 'tipperary',   b: [[52.91, -8.65], [51.94, -7.39]] },
+  { c: 'tyrone',      b: [[55.01, -7.80], [54.24, -6.59]] },
+  { c: 'waterford',   b: [[52.46, -7.95], [51.79, -6.89]] },
+  { c: 'westmeath',   b: [[53.76, -8.10], [53.19, -6.99]] },
+  { c: 'wexford',     b: [[52.71, -7.00], [51.89, -5.89]] },
+  { c: 'wicklow',     b: [[53.41, -6.70], [52.69, -5.89]] }
+];
 function savedBaseLayer() {
   const v = localStorage.getItem('farm-baselayer');
   return LAYER_CYCLE.includes(v) ? v : 'map';
@@ -2283,9 +2318,10 @@ function ensureMap() {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · style: CyclOSM'
   });
     /* stacked Leaflet layers, one per county — only visible-area tiles are fetched */
-  const nlsLayers = NLS_COUNTIES.map(c => L.tileLayer(
-    `https://mapseries-tilesets.s3.amazonaws.com/os/${c}/{z}/{x}/{y}.png`, {
-      minZoom: 13, maxZoom: MAP_MAX_ZOOM, maxNativeZoom: 20,
+  const nlsLayers = NLS_COUNTIES.map(x => L.tileLayer(
+    `https://mapseries-tilesets.s3.amazonaws.com/os/${x.c}/{z}/{x}/{y}.png`, {
+      bounds: L.latLngBounds(x.b[0], x.b[1]),
+      minZoom: 13, maxZoom: 20, maxNativeZoom: 20,
       errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
       attribution: 'Historic 6-inch maps &copy; National Library of Scotland (CC-BY) · OSi'
     }));
@@ -2318,7 +2354,8 @@ function toggleBase() {
     : (histLayer && map.hasLayer(histLayer)) ? 'hist' : 'map';
   const next = LAYER_CYCLE[(LAYER_CYCLE.indexOf(cur) + 1) % LAYER_CYCLE.length];
   applyBaseLayer(next);
-  toast(`${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % 3]]}.`);
+  const after = LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % LAYER_CYCLE.length];
+  toast(`${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
 }
 function onMapClick(e) {
   if (Date.now() - markerTapAt < 400) return;
