@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v75)
+   Rewilder — app.js (v76)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v75'; // shown in Settings — set by this file
+const APP_VERSION = 'v76'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -421,11 +421,22 @@ let addKind = 'trees';
 let fSearch = '';
 let mapKinds = new Set();
 let listKinds = new Set();
-let map = null, markerLayer = null, osmLayer = null, satLayer = null, cycLayer = null;
+let map = null, markerLayer = null, osmLayer = null, satLayer = null, cycLayer = null, histLayer = null;
 /* v75: base layers cycle Map → Satellite → CyclOSM; default set in Settings */
-const LAYER_CYCLE = ['map', 'sat', 'cyc'];
-const LAYER_NAMES = { map: 'OpenStreetMap map', sat: 'Satellite imagery (Esri)', cyc: 'CyclOSM (paths & terrain)' };
-const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM' };
+const LAYER_CYCLE = ['map', 'sat', 'cyc', 'hist'];
+const LAYER_NAMES = { map: 'OpenStreetMap map', sat: 'Satellite imagery (Esri)', cyc: 'CyclOSM (paths & terrain)', hist: 'Historic 6-inch maps (c.1840s–1880s, NLS)' };
+const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM', hist: 'Historic 6"' };
+/* v76: NLS 6-inch 1st-edition county tilesets (Web Mercator, z13–20, CC-BY) */
+const NLS_COUNTIES = ['antrim','armagh','carlow','cavan','clare','cork','derry','donegal',
+  'down','dublin','fermanagh','galway','kerry','kildare','kilkenny','laois','leitrim',
+  'limerick','londonderry','longford','louth','mayo','meath','monaghan','offaly',
+  'roscommon','sligo','tipperary','tyrone','waterford','westmeath','wexford','wicklow'];
+/* v76: NLS 6-inch 1st-edition county tilesets (Web Mercator, z13–20, CC-BY).
+   Laois=queens, Offaly=kings, Derry=londonderry (historic county names). */
+const NLS_COUNTIES = ['antrim','armagh','carlow','cavan','clare','cork','londonderry',
+  'donegal','down','dublin','fermanagh','galway','kerry','kildare','kilkenny','queens',
+  'leitrim','limerick','longford','louth','mayo','meath','monaghan','kings','roscommon',
+  'sligo','tipperary','tyrone','waterford','westmeath','wexford','wicklow'];
 function savedBaseLayer() {
   const v = localStorage.getItem('farm-baselayer');
   return LAYER_CYCLE.includes(v) ? v : 'map';
@@ -2276,6 +2287,14 @@ function ensureMap() {
     maxZoom: MAP_MAX_ZOOM, maxNativeZoom: MAP_NATIVE_ZOOM,
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · style: CyclOSM'
   });
+    /* stacked Leaflet layers, one per county — only visible-area tiles are fetched */
+  const nlsLayers = NLS_COUNTIES.map(c => L.tileLayer(
+    `https://mapseries-tilesets.s3.amazonaws.com/os/${c}/{z}/{x}/{y}.png`, {
+      minZoom: 13, maxZoom: MAP_MAX_ZOOM, maxNativeZoom: 20,
+      errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+      attribution: 'Historic 6-inch maps &copy; National Library of Scotland (CC-BY) · OSi'
+    }));
+  histLayer = L.layerGroup(nlsLayers);
   applyBaseLayer(savedBaseLayer());
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
@@ -2289,16 +2308,19 @@ function ensureMap() {
 }
 function applyBaseLayer(which) {
   if (!map || !osmLayer) return;
-  for (const l of [osmLayer, satLayer, cycLayer]) {
+  for (const l of [osmLayer, satLayer, cycLayer, histLayer]) {
     if (l && map.hasLayer(l)) map.removeLayer(l);
   }
   if (which === 'sat') satLayer.addTo(map);
   else if (which === 'cyc') cycLayer.addTo(map);
+  else if (which === 'hist') histLayer.addTo(map);
   else osmLayer.addTo(map);
 }
 function toggleBase() {
   if (!map) ensureMap();
-  const cur = map.hasLayer(satLayer) ? 'sat' : map.hasLayer(cycLayer) ? 'cyc' : 'map';
+  const cur = map.hasLayer(satLayer) ? 'sat'
+    : map.hasLayer(cycLayer) ? 'cyc'
+    : (histLayer && map.hasLayer(histLayer)) ? 'hist' : 'map';
   const next = LAYER_CYCLE[(LAYER_CYCLE.indexOf(cur) + 1) % LAYER_CYCLE.length];
   applyBaseLayer(next);
   toast(`${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % 3]]}.`);
