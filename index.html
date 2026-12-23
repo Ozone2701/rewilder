@@ -412,6 +412,19 @@
     </div>
 
     <div class="card">
+      <h3>Show categories</h3>
+      <p class="hint">Unticked categories are hidden from the map and their filter
+      chips; existing records stay in the list, faded with a Hidden badge.
+      At least one category must stay on.</p>
+      <div class="checkgrid" id="catShowGrid">
+        <label class="check"><input id="showTrees" type="checkbox"> Trees</label>
+        <label class="check"><input id="showPlants" type="checkbox"> Plants</label>
+        <label class="check"><input id="showFungi" type="checkbox"> Fungi</label>
+        <label class="check"><input id="showLichen" type="checkbox"> Lichen</label>
+      </div>
+    </div>
+
+    <div class="card">
       <h3>Export, backup &amp; cloud</h3>
       <p id="exportStats" class="hint"></p>
       <button id="btnCloud" class="btn" type="button">
