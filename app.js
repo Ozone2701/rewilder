@@ -426,11 +426,6 @@ let map = null, markerLayer = null, osmLayer = null, satLayer = null, cycLayer =
 const LAYER_CYCLE = ['map', 'sat', 'cyc', 'hist'];
 const LAYER_NAMES = { map: 'OpenStreetMap map', sat: 'Satellite imagery (Esri)', cyc: 'CyclOSM (paths & terrain)', hist: 'Historic 6-inch maps (c.1840s–1880s, NLS)' };
 const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM', hist: 'Historic 6"' };
-/* v76: NLS 6-inch 1st-edition county tilesets (Web Mercator, z13–20, CC-BY) */
-const NLS_COUNTIES = ['antrim','armagh','carlow','cavan','clare','cork','derry','donegal',
-  'down','dublin','fermanagh','galway','kerry','kildare','kilkenny','laois','leitrim',
-  'limerick','londonderry','longford','louth','mayo','meath','monaghan','offaly',
-  'roscommon','sligo','tipperary','tyrone','waterford','westmeath','wexford','wicklow'];
 /* v76: NLS 6-inch 1st-edition county tilesets (Web Mercator, z13–20, CC-BY).
    Laois=queens, Offaly=kings, Derry=londonderry (historic county names). */
 const NLS_COUNTIES = ['antrim','armagh','carlow','cavan','clare','cork','londonderry',
