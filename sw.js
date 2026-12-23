@@ -1,8 +1,8 @@
-/* Rewilder service worker — v83
+/* Rewilder service worker — v84
    App shell is NETWORK-FIRST (cache is the offline fallback), so
    deployed updates reach the phone on the next open.
    Map tiles (OSM and satellite) stay online-only. */
-const CACHE = 'farm-invasive-log-v83';
+const CACHE = 'farm-invasive-log-v84';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.json', './icon.svg',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
