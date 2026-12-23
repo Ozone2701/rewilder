@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v87)
+   Rewilder — app.js (v88)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v87'; // shown in Settings — set by this file
+const APP_VERSION = 'v88'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -2408,7 +2408,7 @@ function ensureMap() {
     /* stacked Leaflet layers, one per county — only visible-area tiles are fetched */
   const nlsLayers = NLS_COUNTIES.map(x => L.tileLayer(
     `https://mapseries-tilesets.s3.amazonaws.com/os/${x.c}/{z}/{x}/{y}.png`, {
-      bounds: L.latLngBounds(x.b[0], x.b[1]),
+      bounds: L.latLngBounds(x.b[0], x.b[1]).pad(0.5), /* v87: generous margin — my county boxes were approximations */
       maxZoom: MAP_MAX_ZOOM, maxNativeZoom: 20,
       errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
       attribution: 'Historic 6-inch maps &copy; National Library of Scotland (CC-BY) · OSi'
