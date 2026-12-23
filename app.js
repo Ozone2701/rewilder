@@ -2422,19 +2422,6 @@ function onMapZoom() {
   }
 }
 function applyBaseLayer(which) {
-let histZoomWarned = false;
-function onMapZoom() {
-  if (curTab !== 'map' || !histLayer || !map.hasLayer(histLayer)) return;
-  if (map.getZoom() < 13) {
-    if (!histZoomWarned) {
-      histZoomWarned = true;
-      toast('Historic maps have no detail at this scale — zoom in to see them.', 3500);
-    }
-  } else {
-    histZoomWarned = false; /* re-arm for the next zoom-out */
-  }
-}
-function applyBaseLayer(which) {
   if (!map || !osmLayer) return;
   for (const l of [osmLayer, satLayer, cycLayer, histLayer]) {
     if (l && map.hasLayer(l)) map.removeLayer(l);
