@@ -2417,7 +2417,7 @@ function histZoomCheck() {
   if (below && !autoOsm) {
     autoOsm = true;
     applyBaseLayer('map');
-    toast('Zoomed out — historic maps available from about 5 km. Showing OpenStreetMap.');
+    toast('Zoom in for historic map');
   } else if (!below && autoOsm) {
     autoOsm = false;
     applyBaseLayer('hist');
