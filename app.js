@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v86)
+   Rewilder — app.js (v87)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v86'; // shown in Settings — set by this file
+const APP_VERSION = 'v87'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -641,7 +641,7 @@ async function init() {
   on('btnHistClose', 'click', closeHistSlider);
   on('histOpacity', 'input', e => {
     histOpacity = +e.target.value;
-    localStorage.setItem('farm-histopacity', histOpacity);
+    localStorage.setItem('farm-histopacity', String(histOpacity)); /* v86 */
     $('histPct').textContent = histOpacity + '%';
     /* slider fully right (0) = overlay off; fully left (100) = fully opaque */
     histOn = histOpacity > 0;
@@ -2420,7 +2420,7 @@ function ensureMap() {
   if (histOn) { applyHistOverlay(); }
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
-  map.on('zoomend', () => applyHistOverlay()); /* v85 */
+  map.on('zoom', () => applyHistOverlay()); /* v86: every zoom step */
   map.on('dragstart', () => {
     if (headingOn && followHeading) {
       followHeading = false;
@@ -2431,9 +2431,11 @@ function ensureMap() {
 }
 /* v85: historic as a semi-transparent overlay over the current base */
 function histZoomGate() {
-  /* the tiles only exist from zoom 13; suspend the overlay below that */
+  /* tiles only exist from zoom 13; above 20 they're upscaled but shown */
   if (!map || !histLayer) return 0;
-  return (map.getZoom() < 13) ? 0 : histOpacity / 100;
+  if (map.getZoom() < 13) return 0;
+  const v = (+localStorage.getItem('farm-histopacity') || 0);
+  return (v > 0) ? v / 100 : 0;
 }
 let histDetailWarned = false;
 function applyHistOverlay() {
