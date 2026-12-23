@@ -639,6 +639,7 @@ async function init() {
     else openHistSlider();
   });
   on('btnHistClose', 'click', closeHistSlider);
+  on('btnHist', 'click', () => setTimeout(histCoverageCheck, 400)); /* v89 */
   on('histOpacity', 'input', e => {
     histOpacity = +e.target.value;
     localStorage.setItem('farm-histopacity', String(histOpacity)); /* v86 */
@@ -749,6 +750,39 @@ async function init() {
   updateCentreStatus();
   syncSelBar();
   /* v85: historic overlay restored from saved state (handled in ensureMap) */
+}
+
+/* v89: warn when the historic overlay shows nothing at the current view.
+   Tiles that 404 are replaced by an invisible placeholder, so we detect
+   by counting successfully loaded historic images under the view. */
+let histWarnKey = '';
+let histWarnTimer = null;
+function histCoverageCheck() {
+  if (!map || !histOn || curTab !== 'map') return;
+  if (map.getZoom() < 13) return; /* suspended below 13 by design */
+  clearTimeout(histWarnTimer);
+  /* give tiles a moment to arrive before judging */
+  histWarnTimer = setTimeout(() => {
+    const view = map.getBounds();
+    let imgs = 0, loaded = 0;
+    document.querySelectorAll('img.leaflet-tile').forEach(i => {
+      if (!i.src.includes('mapseries')) return;
+      imgs++;
+      if (i.naturalWidth >= 8) loaded++;
+    });
+    /* only warn when the view should have tiles and none loaded */
+    const anyCounty = histLayer.getLayers().some(l =>
+      l.options.bounds && view.intersects(l.options.bounds));
+    const key = map.getCenter().lat.toFixed(3) + ',' +
+                map.getCenter().lng.toFixed(3) + ',' + map.getZoom();
+    if (anyCounty && imgs > 0 && loaded === 0 && key !== histWarnKey) {
+      histWarnKey = key;
+      toast('No historic map coverage at this spot/zoom — zoom out and try again.', 3500);
+    } else if (loaded > 0) {
+      histWarnKey = ''; /* re-arm when coverage returns */
+    }
+  }, 1500);
+}
 }
 /* v74: swipe in from the left edge (30px) goes back to the map.
    Not on the map page; disabled while drawing or in a modal. */
@@ -2421,6 +2455,8 @@ function ensureMap() {
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
   map.on('zoom', () => applyHistOverlay()); /* v86: every zoom step */
+  map.on('zoomend', histCoverageCheck); /* v89 */
+  map.on('moveend', histCoverageCheck); /* v89: catches pans too */
   map.on('dragstart', () => {
     if (headingOn && followHeading) {
       followHeading = false;
