@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v77)
+   Rewilder — app.js (v78)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v77'; // shown in Settings — set by this file
+const APP_VERSION = 'v78'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
