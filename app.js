@@ -960,8 +960,18 @@ function passesTicks(r, ticks) {
 /* ---------- Add page: category controls ---------- */
 function refreshKindControls() {
   const kind = addKind;
-  document.querySelectorAll('#segKind button').forEach(x =>
-    x.classList.toggle('active', x.dataset.k === kind));
+  document.querySelectorAll('#segKind button').forEach(x => {
+    x.classList.toggle('active', x.dataset.k === kind);
+    x.hidden = hiddenKinds.has(x.dataset.k); /* v80: hide from Add page too */
+  });
+    /* v80: if the active category is hidden, jump to the first visible one */
+  if (hiddenKinds.has(kind)) {
+    const first = KINDS.find(k => !hiddenKinds.has(k));
+    if (first && first !== kind) {
+      addKind = first;
+      return refreshKindControls();
+    }
+  }
   const isFung = (kind === 'fungi' || kind === 'lichen');
 
   fillCommonSelect();
