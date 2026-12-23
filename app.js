@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v83)
+   Rewilder — app.js (v84)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v83'; // shown in Settings — set by this file
+const APP_VERSION = 'v84'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -2386,7 +2386,7 @@ function ensureMap() {
   const nlsLayers = NLS_COUNTIES.map(x => L.tileLayer(
     `https://mapseries-tilesets.s3.amazonaws.com/os/${x.c}/{z}/{x}/{y}.png`, {
       bounds: L.latLngBounds(x.b[0], x.b[1]),
-      minZoom: 13, maxZoom: MAP_MAX_ZOOM, maxNativeZoom: 20,
+      maxZoom: MAP_MAX_ZOOM, maxNativeZoom: 20,
       errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
       attribution: 'Historic 6-inch maps &copy; National Library of Scotland (CC-BY) · OSi'
     }));
@@ -2417,7 +2417,7 @@ function histZoomCheck() {
   if (below && !autoOsm) {
     autoOsm = true;
     applyBaseLayer('map');
-    toast('Zoomed out — showing OpenStreetMap. Zoom in for the historic map.');
+    toast('Zoomed out — historic maps available from about 5 km. Showing OpenStreetMap.');
   } else if (!below && autoOsm) {
     autoOsm = false;
     applyBaseLayer('hist');
