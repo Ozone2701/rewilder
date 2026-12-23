@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v84)
+   Rewilder — app.js (v85)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v84'; // shown in Settings — set by this file
+const APP_VERSION = 'v85'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -423,9 +423,17 @@ let mapKinds = new Set();
 let listKinds = new Set();
 let map = null, markerLayer = null, osmLayer = null, satLayer = null, cycLayer = null, histLayer = null;
 /* v75: base layers cycle Map → Satellite → CyclOSM; default set in Settings */
-const LAYER_CYCLE = ['map', 'sat', 'cyc', 'hist'];
-const LAYER_NAMES = { map: 'OSM', sat: 'Esri', cyc: 'CyclOSM', hist: 'Historic' };
-const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM', hist: 'Historic 6"' };
+const LAYER_CYCLE = ['map', 'sat', 'cyc'];
+const LAYER_NAMES = { map: 'OSM', sat: 'Esri', cyc: 'CyclOSM' };
+const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM' };
+/* v85: historic overlay state */
+let histOn = false;
+let histOpacity = 60;
+let histSliderOpen = false;
+function savedHistOpacity() {
+  const v = +localStorage.getItem('farm-histopacity');
+  return (v >= 0 && v <= 100) ? v : 60;
+}
 /* v76: NLS 6-inch 1st-edition county tilesets (Web Mercator, z13–20, CC-BY).
    Laois=queens, Offaly=kings, Derry=londonderry (historic county names). */
 /* Each county gets a bounding box so only counties under the visible
@@ -625,6 +633,20 @@ async function init() {
 
   /* map wiring */
   on('btnBase', 'click', toggleBase);
+  /* v85: historic overlay controls */
+  on('btnHist', 'click', () => {
+    if (histSliderOpen) closeHistSlider();
+    else openHistSlider();
+  });
+  on('btnHistClose', 'click', closeHistSlider);
+  on('histOpacity', 'input', e => {
+    histOpacity = +e.target.value;
+    localStorage.setItem('farm-histopacity', histOpacity);
+    $('histPct').textContent = histOpacity + '%';
+    /* slider fully right (0) = overlay off; fully left (100) = fully opaque */
+    histOn = histOpacity > 0;
+    applyHistOverlay();
+  });
   on('btnCompass', 'click', onCompassTap);
   on('btnPickPoint', 'click', () => choosePickMode('point'));
   on('btnPickArea', 'click', () => choosePickMode('area'));
@@ -723,9 +745,7 @@ async function init() {
   syncFilterChips();
   updateCentreStatus();
   syncSelBar();
-  selectedLayer = savedBaseLayer(); /* v81 */
-  syncHistBadge();
-  if (map) setTimeout(histZoomCheck, 300); /* v82: catch "opened already below z13" */
+  /* v85: historic overlay restored from saved state (handled in ensureMap) */
 }
 /* v74: swipe in from the left edge (30px) goes back to the map.
    Not on the map page; disabled while drawing or in a modal. */
@@ -2391,11 +2411,13 @@ function ensureMap() {
       attribution: 'Historic 6-inch maps &copy; National Library of Scotland (CC-BY) · OSi'
     }));
   histLayer = L.layerGroup(nlsLayers);
+  histOpacity = savedHistOpacity();
+  histOn = (histOpacity > 0); /* remembered from last session */
   applyBaseLayer(savedBaseLayer());
+  if (histOn) { applyHistOverlay(); }
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
-  map.on('zoomend', histZoomCheck); /* v81 */
-  map.on('zoom', histZoomCheck); /* v81: catches pinch zooms that skip zoomend */
+  map.on('zoomend', () => applyHistOverlay()); /* v85 */
   map.on('dragstart', () => {
     if (headingOn && followHeading) {
       followHeading = false;
@@ -2404,51 +2426,53 @@ function ensureMap() {
   });
   renderMapMarkers();
 }
-/* v81: historic layer auto-switches to OSM below zoom 13 and back */
-let selectedLayer = 'map';
-let autoOsm = false;
-function syncHistBadge() {
-  const b = $('histBadge');
-  if (b) b.hidden = (selectedLayer !== 'hist');
+/* v85: historic as a semi-transparent overlay over the current base */
+function histZoomGate() {
+  /* the tiles only exist from zoom 13; suspend the overlay below that */
+  if (!map || !histLayer) return 0;
+  return (map.getZoom() < 13) ? 0 : histOpacity / 100;
 }
-function histZoomCheck() {
-  if (!map || selectedLayer !== 'hist') { autoOsm = false; return; }
-  const below = map.getZoom() < 13;
-  if (below && !autoOsm) {
-    autoOsm = true;
-    applyBaseLayer('map');
-    toast('Zoom in for historic map');
-  } else if (!below && autoOsm) {
-    autoOsm = false;
-    applyBaseLayer('hist');
-    toast('Historic maps restored.');
+function applyHistOverlay() {
+  if (!map || !histLayer || !osmLayer) return;
+  const op = histZoomGate();
+  if (op > 0) {
+    if (!map.hasLayer(histLayer)) histLayer.addTo(map);
+    histLayer.eachLayer(l => l.setOpacity(op));
+  } else if (map.hasLayer(histLayer)) {
+    map.removeLayer(histLayer);
   }
+  const btn = $('btnHist');
+  if (btn) btn.classList.toggle('on', histOn);
+}
+function openHistSlider() {
+  histSliderOpen = true;
+  const p = $('histSlider');
+  if (p) { p.hidden = false; $('histOpacity').value = histOpacity;
+           $('histPct').textContent = histOpacity + '%'; }
+}
+function closeHistSlider() {
+  histSliderOpen = false;
+  const p = $('histSlider');
+  if (p) p.hidden = true;
 }
 function applyBaseLayer(which) {
   if (!map || !osmLayer) return;
-  for (const l of [osmLayer, satLayer, cycLayer, histLayer]) {
+for (const l of [osmLayer, satLayer, cycLayer]) {
     if (l && map.hasLayer(l)) map.removeLayer(l);
   }
   if (which === 'sat') satLayer.addTo(map);
   else if (which === 'cyc') cycLayer.addTo(map);
-  else if (which === 'hist') histLayer.addTo(map);
   else osmLayer.addTo(map);
+  if (histOn) applyHistOverlay(); /* v85: re-apply overlay above the new base */
 }
 function toggleBase() {
   if (!map) ensureMap();
   const cur = map.hasLayer(satLayer) ? 'sat'
-    : map.hasLayer(cycLayer) ? 'cyc'
-    : (histLayer && map.hasLayer(histLayer)) ? 'hist' : 'map';
+    : map.hasLayer(cycLayer) ? 'cyc' : 'map';
   const next = LAYER_CYCLE[(LAYER_CYCLE.indexOf(cur) + 1) % LAYER_CYCLE.length];
   applyBaseLayer(next);
-    selectedLayer = next; /* v81 */
-  autoOsm = false;
   const after = LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % LAYER_CYCLE.length];
-  toast(next === 'hist'
-    ? `${LAYER_NAMES[next]} — available from ~5 km only. Tap again for ${LAYER_LABELS[after]}.`
-    : `${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
-  syncHistBadge();
-  setTimeout(histZoomCheck, 100);
+  toast(`${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
 }
 function onMapClick(e) {
   if (Date.now() - markerTapAt < 400) return;
