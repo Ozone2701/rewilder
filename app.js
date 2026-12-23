@@ -709,9 +709,6 @@ async function init() {
       const v = LAYER_CYCLE.includes(baseIn.value) ? baseIn.value : 'map';
       localStorage.setItem('farm-baselayer', v);
       applyBaseLayer(v);
-            selectedLayer = v; /* v81 */
-      autoOsm = false;
-      syncHistBadge();
       toast(`Default layer: ${LAYER_NAMES[v]}.`);
     });
   }
@@ -782,7 +779,6 @@ function histCoverageCheck() {
       histWarnKey = ''; /* re-arm when coverage returns */
     }
   }, 1500);
-}
 }
 /* v74: swipe in from the left edge (30px) goes back to the map.
    Not on the map page; disabled while drawing or in a modal. */
