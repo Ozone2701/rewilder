@@ -2329,6 +2329,7 @@ function ensureMap() {
   applyBaseLayer(savedBaseLayer());
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
+  map.on('zoomend', onMapZoom); /* v79 */
   map.on('dragstart', () => {
     if (headingOn && followHeading) {
       followHeading = false;
@@ -2336,6 +2337,19 @@ function ensureMap() {
     }
   });
   renderMapMarkers();
+}
+/* v79: on the historic layer, warn once when zoomed out past zoom 13 */
+let histZoomWarned = false;
+function onMapZoom() {
+  if (curTab !== 'map' || !histLayer || !map.hasLayer(histLayer)) return;
+  if (map.getZoom() < 13) {
+    if (!histZoomWarned) {
+      histZoomWarned = true;
+      toast('Historic maps have no detail at this scale — zoom in to see them.', 3500);
+    }
+  } else {
+    histZoomWarned = false; /* re-arm for the next zoom-out */
+  }
 }
 function applyBaseLayer(which) {
   if (!map || !osmLayer) return;
@@ -2355,7 +2369,10 @@ function toggleBase() {
   const next = LAYER_CYCLE[(LAYER_CYCLE.indexOf(cur) + 1) % LAYER_CYCLE.length];
   applyBaseLayer(next);
   const after = LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % LAYER_CYCLE.length];
-  toast(`${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
+  /* v79: warn that the historic layer only exists at zoom 13+ */
+  toast(next === 'hist'
+    ? `${LAYER_NAMES[next]} — zoom in for detail (available from ~5 km width). Tap again for ${LAYER_LABELS[after]}.`
+    : `${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
 }
 function onMapClick(e) {
   if (Date.now() - markerTapAt < 400) return;
