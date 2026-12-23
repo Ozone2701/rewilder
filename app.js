@@ -2392,7 +2392,8 @@ function ensureMap() {
   applyBaseLayer(savedBaseLayer());
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
-  map.on('zoomend', onMapZoom); /* v79 */
+  map.on('zoomend', histZoomCheck); /* v81 */
+  map.on('zoom', histZoomCheck); /* v81: catches pinch zooms that skip zoomend */
   map.on('dragstart', () => {
     if (headingOn && followHeading) {
       followHeading = false;
@@ -2408,8 +2409,8 @@ function syncHistBadge() {
   const b = $('histBadge');
   if (b) b.hidden = (selectedLayer !== 'hist');
 }
-function onMapZoom() {
-  if (curTab !== 'map' || !map || selectedLayer !== 'hist') { autoOsm = false; return; }
+function histZoomCheck() {
+  if (!map || selectedLayer !== 'hist') { autoOsm = false; return; }
   const below = map.getZoom() < 13;
   if (below && !autoOsm) {
     autoOsm = true;
@@ -2445,6 +2446,7 @@ function toggleBase() {
     ? `${LAYER_NAMES[next]} — zoom in for detail (available from ~5 km width). Tap again for ${LAYER_LABELS[after]}.`
     : `${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
   syncHistBadge();
+  setTimeout(histZoomCheck, 100);
 }
 function onMapClick(e) {
   if (Date.now() - markerTapAt < 400) return;
