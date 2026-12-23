@@ -57,10 +57,10 @@
     </div>
 
     <div id="mapBtns">
-      <div id="histBadge" class="histbadge" hidden aria-label="Historic map selected" title="Historic map selected">
+      <button id="btnHist" class="mbtn" type="button" aria-label="Historic map overlay">
         <svg viewBox="0 0 24 24" class="i"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      </div>
-      <button id="btnBase" class="mbtn" type="button" aria-label="Toggle satellite view">
+      </button>
+      <button id="btnBase" class="mbtn" type="button" aria-label="Change base map">
         <svg viewBox="0 0 24 24" class="i"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
       </button>
       <button id="btnCompass" class="mbtn" type="button" aria-label="Show my position and heading">
@@ -76,6 +76,14 @@
       <button id="btnPickHedge" class="mbtn" type="button" aria-label="Hedge line">
         <svg viewBox="0 0 24 24" class="i"><polyline points="2 18 7 10 12 15 17 6 22 12"/></svg>
       </button>
+    </div>
+
+    <!-- v85: historic overlay transparency slider -->
+    <div id="histSlider" class="hist-slider" hidden>
+      <span class="hs-label">Historic map</span>
+      <input id="histOpacity" type="range" min="0" max="100" step="1" value="60">
+      <span class="hs-pct" id="histPct">60%</span>
+      <button type="button" id="btnHistClose" class="hs-close" aria-label="Close slider">✕</button>
     </div>
 
     <!-- always-visible cluster (state 1) -->
