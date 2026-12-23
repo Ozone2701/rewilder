@@ -1,5 +1,5 @@
 /* =====================================================================
-   Rewilder — app.js (v85)
+   Rewilder — app.js (v86)
    Data is stored on this device (IndexedDB). No accounts; backups are
    handed to the device share/save sheet for device or cloud folders.
    v71: sharing — share selected records as a Rewilder file, CSV or
@@ -9,7 +9,7 @@
    ===================================================================== */
 'use strict';
 
-const APP_VERSION = 'v85'; // shown in Settings — set by this file
+const APP_VERSION = 'v86'; // shown in Settings — set by this file
 
 /* ---------- Settings you can edit ---------- */
 const MAP_DEFAULT = { lat: 53.47, lon: -8.42, zoom: 12 };
@@ -2435,7 +2435,13 @@ function histZoomGate() {
   if (!map || !histLayer) return 0;
   return (map.getZoom() < 13) ? 0 : histOpacity / 100;
 }
+let histDetailWarned = false;
 function applyHistOverlay() {
+  if (map && histOn && map.getZoom() > 20 && !histDetailWarned) {
+    histDetailWarned = true;
+    toast('Beyond original detail — the historic map is now stretched. Zoom out for accuracy.', 3500);
+  }
+  if (map && map.getZoom() <= 20) histDetailWarned = false; /* re-arm */
   if (!map || !histLayer || !osmLayer) return;
   const op = histZoomGate();
   if (op > 0) {
