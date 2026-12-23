@@ -424,7 +424,7 @@ let listKinds = new Set();
 let map = null, markerLayer = null, osmLayer = null, satLayer = null, cycLayer = null, histLayer = null;
 /* v75: base layers cycle Map → Satellite → CyclOSM; default set in Settings */
 const LAYER_CYCLE = ['map', 'sat', 'cyc', 'hist'];
-const LAYER_NAMES = { map: 'OpenStreetMap map', sat: 'Satellite imagery (Esri)', cyc: 'CyclOSM (paths & terrain)', hist: 'Historic 6-inch maps (c.1840s–1880s, NLS)' };
+const LAYER_NAMES = { map: 'OSM', sat: 'Esri', cyc: 'CyclOSM', hist: 'Historic' };
 const LAYER_LABELS = { map: 'Map', sat: 'Satellite', cyc: 'CyclOSM', hist: 'Historic 6"' };
 /* v76: NLS 6-inch 1st-edition county tilesets (Web Mercator, z13–20, CC-BY).
    Laois=queens, Offaly=kings, Derry=londonderry (historic county names). */
@@ -2445,7 +2445,7 @@ function toggleBase() {
   autoOsm = false;
   const after = LAYER_CYCLE[(LAYER_CYCLE.indexOf(next) + 1) % LAYER_CYCLE.length];
   toast(next === 'hist'
-    ? `${LAYER_NAMES[next]} — zoom in for detail (available from ~5 km width). Tap again for ${LAYER_LABELS[after]}.`
+    ? `${LAYER_NAMES[next]} — available from ~5 km only. Tap again for ${LAYER_LABELS[after]}.`
     : `${LAYER_NAMES[next]}. Tap again for ${LAYER_LABELS[after]}.`);
   syncHistBadge();
   setTimeout(histZoomCheck, 100);
