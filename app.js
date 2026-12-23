@@ -2321,7 +2321,7 @@ function ensureMap() {
   const nlsLayers = NLS_COUNTIES.map(x => L.tileLayer(
     `https://mapseries-tilesets.s3.amazonaws.com/os/${x.c}/{z}/{x}/{y}.png`, {
       bounds: L.latLngBounds(x.b[0], x.b[1]),
-      minZoom: 13, maxZoom: 20, maxNativeZoom: 20,
+      minZoom: 13, maxZoom: MAP_MAX_ZOOM, maxNativeZoom: 20,
       errorTileUrl: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
       attribution: 'Historic 6-inch maps &copy; National Library of Scotland (CC-BY) · OSi'
     }));
