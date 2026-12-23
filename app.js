@@ -701,6 +701,9 @@ async function init() {
   const baseIn = $('fBaseLayer');
   if (baseIn) {
     baseIn.value = savedBaseLayer();
+    if (localStorage.getItem('farm-baselayer') === 'hist') {
+      localStorage.setItem('farm-baselayer', 'map'); /* v85: one-time migration */
+    }
     baseIn.addEventListener('change', () => {
       const v = LAYER_CYCLE.includes(baseIn.value) ? baseIn.value : 'map';
       localStorage.setItem('farm-baselayer', v);
